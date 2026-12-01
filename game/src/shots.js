@@ -86,6 +86,7 @@ function stageDay(world) {
   world.best = 980;
   world.score = 285;
   world.repelled = 11;
+  world.repelledBy = { bat: 5, wolf: 4, wisp: 2 };
   world.nightsSurvived = 1;
   world.gathered = 37;
   world.crafted = 9;
@@ -163,8 +164,9 @@ function stageNight(world) {
   world.resources = { wood: 4, stone: 3, fiber: 2, berries: 1, fish: 1 };
   world.inventory = { campfire: 0, torch: 2, spear: 0, palisade: 1, bandage: 1, meal: 0 };
   // The lantern is on: the cover should show the keeper carrying his own small light out into the dark.
-  world.tools = { spear: true, lantern: true, rod: true, axe: true };
+  world.tools = { spear: true, lantern: true, rod: true, axe: true, cloak: true };
   world.selected = 2;
+  world.repelledBy = { bat: 10, wolf: 8, wisp: 5 };
 
   world.fires = [{ x: HEARTH.x, y: HEARTH.y, fuel: 74, lit: true, hearth: true, phase: 2.1 }];
   world.torches = [{ x: 742, y: 598, life: 31, max: 75 }];
@@ -254,6 +256,7 @@ function stageWin(world) {
   world.score = 1595;
   world.best = 1595;
   world.repelled = 47;
+  world.repelledBy = { bat: 21, wolf: 17, wisp: 9 };
   world.nightsSurvived = 5;
   world.gathered = 118;
   world.crafted = 24;
@@ -261,7 +264,7 @@ function stageWin(world) {
   world.lampFuel = 34;
   world.resources = { wood: 2, stone: 1, fiber: 1, berries: 2, fish: 1 };
   world.inventory = { campfire: 0, torch: 0, spear: 0, palisade: 0, bandage: 0, meal: 0 };
-  world.tools = { spear: true, lantern: true, rod: true, axe: true };
+  world.tools = { spear: true, lantern: true, rod: true, axe: true, cloak: true };
   world.fires = [{ x: HEARTH.x, y: HEARTH.y, fuel: 22, lit: true, hearth: true, phase: 0.9 }];
   world.torches = [];
   world.palisades = [

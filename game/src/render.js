@@ -71,9 +71,9 @@ function sky(ctx, world) {
       }
     }
     ctx.globalAlpha = 1;
-    if (!world.hideMoon) moon(ctx, dark);
-  } else if (!world.hideMoon) {
-    moon(ctx, dark);
+    // The moon belongs to the night. Painting it into a bright day sky left a pale disc hanging
+    // over the island, so daylight now simply has no moon at all.
+    if (!world.hideMoon && dark > 0.32) moon(ctx, dark);
   }
 
   for (const cloud of world.sky.clouds) cloudPuff(ctx, cloud, dark);
@@ -249,9 +249,9 @@ function sea(ctx, world) {
   ctx.restore();
 
   seaProps(ctx, world);
-  // By day the moon's road is painted straight onto the water; at night the dark wash would swallow
-  // it, so it is redrawn additively in the light pass instead.
-  if (darknessOf(world) < 0.2) moonMirror(ctx, world);
+  // No daytime moon road: the sun's own glints already carry the water, and a silver path under a
+  // noon sky read as a false moon. At night the dark wash would swallow it anyway, so the light
+  // pass redraws it additively.
 }
 
 /** A broken silver path under the moon: drawn before the island so the coast clips it. */
@@ -280,32 +280,28 @@ function moonMirror(ctx, world) {
 function seaProps(ctx, world) {
   const time = world.time.elapsed;
   const dark = darknessOf(world);
-  const rockTop = lerpColor('#8d959e', '#4a525c', dark * 0.7);
-  const rockSide = lerpColor('#5d666f', '#2b323a', dark * 0.7);
 
+  // Sea ripples, not stones: three thin breathing rings of light on the water and a couple of
+  // glints. Nothing is filled, so these can never read as floating grey ellipses again.
   for (const rock of world.seaRocks) {
     ctx.save();
     ctx.translate(rock.x, rock.y);
-    const bob = Math.sin(time * 0.8 + rock.phase) * 1.2;
-    // Foam collar, then the stone above the waterline.
-    ctx.strokeStyle = `rgba(226, 244, 240, ${0.34 + 0.16 * Math.sin(time * 1.1 + rock.phase)})`;
-    ctx.lineWidth = 2;
+    const breathe = 0.5 + 0.5 * Math.sin(time * 1.05 + rock.phase);
+    for (let ring = 0; ring < 3; ring += 1) {
+      const spread = 1 + ring * 0.34 + breathe * 0.08;
+      ctx.strokeStyle = `rgba(188, 226, 234, ${(0.2 - ring * 0.05) * (1 - dark * 0.55)})`;
+      ctx.lineWidth = ring === 0 ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rock.rx * spread, rock.ry * spread, rock.rot, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(230, 248, 250, ${(0.22 + 0.12 * breathe) * (1 - dark * 0.6)})`;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.ellipse(0, bob + 3, rock.rx + 7, rock.ry + 3, rock.rot, 0, TAU);
+    ctx.ellipse(-1, -1, rock.rx * 0.5, rock.ry * 0.5, rock.rot - 0.12, Math.PI * 1.02, Math.PI * 1.75);
     ctx.stroke();
-    ctx.fillStyle = rockSide;
-    ctx.beginPath();
-    ctx.ellipse(0, bob + 2, rock.rx, rock.ry, rock.rot, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = rockTop;
-    ctx.beginPath();
-    ctx.ellipse(-1, bob - 1, rock.rx * 0.82, rock.ry * 0.66, rock.rot - 0.1, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(226, 238, 244, ${0.28 * (1 - dark * 0.5)})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(-1, bob - 2.5, rock.rx * 0.6, rock.ry * 0.42, rock.rot - 0.16, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
+    ctx.fillStyle = `rgba(236, 252, 255, ${0.14 * (1 - dark * 0.5)})`;
+    ctx.fillRect(-rock.rx * 0.3, -1, rock.rx * 0.6, 1);
     ctx.restore();
   }
 
@@ -1002,165 +998,385 @@ function lighthouse(ctx, world) {
 
 function bat(ctx, creature, time) {
   const s = creature.scale;
-  const flap = Math.sin(creature.wingPhase) * 0.55;
+  const flap = Math.sin(creature.wingPhase);
+  const lift = flap * 10 * s;
+  const membrane = creature.variant === 'great' ? '#6b3fa0' : '#7d54bd';
+  const membraneEdge = creature.variant === 'great' ? '#b58df2' : '#a97ee0';
   ctx.save();
   ctx.translate(creature.x, creature.y + Math.sin(creature.bobPhase) * 3);
-  ctx.fillStyle = 'rgba(4, 8, 16, 0.28)';
+  ctx.fillStyle = 'rgba(4, 8, 16, 0.3)';
   ctx.beginPath();
-  ctx.ellipse(0, 16 * s, 13 * s, 4 * s, 0, 0, TAU);
+  ctx.ellipse(0, 18 * s, 14 * s, 4 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = creature.variant === 'great' ? '#6b3fa0' : '#8a5cc4';
+  // Two scalloped wings: three finger points per wing read as a bat even in silhouette.
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.beginPath();
+    ctx.moveTo(3 * s, -5 * s);
+    ctx.quadraticCurveTo(12 * s, -16 * s - lift * 0.5, 33 * s, -9 * s - lift * 0.35);
+    ctx.quadraticCurveTo(31 * s, -1 * s - lift * 0.2, 27 * s, 4 * s - lift * 0.12);
+    ctx.quadraticCurveTo(23 * s, -1 * s - lift * 0.2, 20 * s, 6 * s - lift * 0.08);
+    ctx.quadraticCurveTo(16 * s, 1 * s - lift * 0.14, 13 * s, 8 * s);
+    ctx.quadraticCurveTo(8 * s, 3 * s, 4 * s, 7 * s);
+    ctx.closePath();
+    ctx.fillStyle = membrane;
+    ctx.fill();
+    ctx.strokeStyle = membraneEdge;
+    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = 0.7;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // Wing ribs, dark against the membrane.
+    ctx.strokeStyle = 'rgba(34, 20, 56, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(5 * s, -2 * s);
+    ctx.lineTo(31 * s, -8 * s - lift * 0.35);
+    ctx.moveTo(5 * s, 0);
+    ctx.lineTo(26 * s, 1 * s - lift * 0.18);
+    ctx.moveTo(5 * s, 2 * s);
+    ctx.lineTo(20 * s, 6 * s - lift * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Furry body, big ears, and a short clawed tail.
+  ctx.fillStyle = '#3c2563';
   ctx.beginPath();
-  ctx.moveTo(-3 * s, -4 * s);
-  ctx.quadraticCurveTo(-20 * s, -12 * s - flap * 14, -26 * s, 2 * s);
-  ctx.quadraticCurveTo(-16 * s, 0, -9 * s, 6 * s);
-  ctx.quadraticCurveTo(-5 * s, 1 * s, 0, 5 * s);
-  ctx.quadraticCurveTo(5 * s, 1 * s, 9 * s, 6 * s);
-  ctx.quadraticCurveTo(16 * s, 0, 26 * s, 2 * s);
-  ctx.quadraticCurveTo(20 * s, -12 * s - flap * 14, 3 * s, -4 * s);
+  ctx.ellipse(0, 1 * s, 6.5 * s, 9.5 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#5c3a8a';
+  ctx.fillStyle = '#4a2f76';
   ctx.beginPath();
-  ctx.ellipse(0, 0, 8 * s, 10 * s, 0, 0, TAU);
+  ctx.ellipse(0, -1 * s, 4.6 * s, 6.4 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#a97ee0';
+  // Ears: tall, notched.
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 2.5 * s, -10 * s);
+    ctx.lineTo(side * 6.4 * s, -19 * s);
+    ctx.lineTo(side * 6.2 * s, -9 * s);
+    ctx.closePath();
+    ctx.fillStyle = membrane;
+    ctx.fill();
+    ctx.strokeStyle = membraneEdge;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(side * 3.6 * s, -10.5 * s);
+    ctx.lineTo(side * 5.6 * s, -15.5 * s);
+    ctx.lineTo(side * 5.4 * s, -10 * s);
+    ctx.closePath();
+    ctx.fillStyle = '#241539';
+    ctx.fill();
+  }
+  ctx.fillStyle = '#4a2f76';
   ctx.beginPath();
-  ctx.arc(-3 * s, -2 * s, 2.8 * s, 0, TAU);
-  ctx.arc(3 * s, -2 * s, 2.8 * s, 0, TAU);
+  ctx.ellipse(0, -9 * s, 5.6 * s, 5 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#ff8fd0';
+  // Snout and fangs.
+  ctx.fillStyle = '#3c2563';
   ctx.beginPath();
-  ctx.arc(-3 * s, -2 * s, 1.3 * s, 0, TAU);
-  ctx.arc(3 * s, -2 * s, 1.3 * s, 0, TAU);
+  ctx.ellipse(0, -5.4 * s, 3.2 * s, 2.6 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#f2e3ff';
+  ctx.fillStyle = '#f4e6ff';
   ctx.beginPath();
-  ctx.moveTo(-2 * s, 5 * s);
-  ctx.lineTo(-1 * s, 9 * s);
-  ctx.lineTo(0, 5 * s);
-  ctx.moveTo(2 * s, 5 * s);
-  ctx.lineTo(1 * s, 9 * s);
-  ctx.lineTo(0, 5 * s);
+  ctx.moveTo(-2 * s, -4 * s);
+  ctx.lineTo(-1.4 * s, -0.4 * s);
+  ctx.lineTo(-0.6 * s, -4 * s);
+  ctx.moveTo(2 * s, -4 * s);
+  ctx.lineTo(1.4 * s, -0.4 * s);
+  ctx.lineTo(0.6 * s, -4 * s);
   ctx.fill();
-  ctx.fillStyle = '#6b3fa0';
-  ctx.beginPath();
-  ctx.moveTo(-6 * s, -8 * s);
-  ctx.lineTo(-2 * s, -16 * s);
-  ctx.lineTo(0, -7 * s);
-  ctx.moveTo(6 * s, -8 * s);
-  ctx.lineTo(2 * s, -16 * s);
-  ctx.lineTo(0, -7 * s);
-  ctx.fill();
+  // Eyes: large, hot pink, with a soft bloom behind them.
+  for (const side of [-1, 1]) {
+    const ex = side * 2.9 * s;
+    const ey = -9.6 * s;
+    const halo = ctx.createRadialGradient(ex, ey, 0.4 * s, ex, ey, 6 * s);
+    halo.addColorStop(0, 'rgba(255, 150, 220, 0.5)');
+    halo.addColorStop(1, 'rgba(255, 100, 200, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 6 * s, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffe2f8';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 1.7 * s, 2.1 * s, side * 0.25, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#e0338f';
+    ctx.beginPath();
+    ctx.arc(ex + side * 0.3 * s, ey + 0.4 * s, 0.8 * s, 0, TAU);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
 function wolf(ctx, creature) {
   const s = creature.scale;
-  const step = Math.sin(creature.bobPhase * 2) * 4;
+  const step = Math.sin(creature.bobPhase * 2) * 3.4;
+  const fur = '#2b2f3f';
+  const furLight = '#454c62';
+  const rim = 'rgba(164, 186, 218, 0.55)';
   ctx.save();
   ctx.translate(creature.x, creature.y);
-  ctx.fillStyle = 'rgba(4, 8, 16, 0.3)';
+  ctx.fillStyle = 'rgba(4, 8, 16, 0.34)';
   ctx.beginPath();
-  ctx.ellipse(0, 17 * s, 24 * s, 6 * s, 0, 0, TAU);
+  ctx.ellipse(0, 18 * s, 27 * s, 6.5 * s, 0, 0, TAU);
   ctx.fill();
-  ctx.strokeStyle = '#1a1c24';
-  ctx.lineWidth = 4 * s;
+  // Tail, low and trailing.
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 5 * s;
   ctx.lineCap = 'round';
-  for (const [lx, ly, phase] of [[-12, 12, 0], [-6, 14, 1], [7, 14, -1], [14, 12, 0]]) {
+  ctx.beginPath();
+  ctx.moveTo(-17 * s, 1 * s);
+  ctx.quadraticCurveTo(-30 * s, -6 * s, -30 * s, -16 * s);
+  ctx.stroke();
+  ctx.strokeStyle = furLight;
+  ctx.lineWidth = 1.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(-19 * s, 0);
+  ctx.quadraticCurveTo(-30 * s, -6 * s, -30 * s, -15 * s);
+  ctx.stroke();
+  // Four legs, each with a moonlit outer edge so the gait reads.
+  for (const [lx, ly, phase] of [[-12, 13, 0], [-6, 15, 1], [7, 15, -1], [14, 13, 0]]) {
+    ctx.strokeStyle = fur;
+    ctx.lineWidth = 3.6 * s;
     ctx.beginPath();
-    ctx.moveTo(lx * s, 6 * s);
+    ctx.moveTo(lx * s, 5 * s);
     ctx.lineTo((lx + phase * 3) * s, ly * s);
     ctx.stroke();
-  }
-  ctx.fillStyle = '#22242e';
-  ctx.beginPath();
-  ctx.ellipse(0, 2 * s, 20 * s, 10 * s, 0, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(12 * s, -2 * s);
-  ctx.quadraticCurveTo(20 * s, -12 * s, 23 * s, -10 * s);
-  ctx.quadraticCurveTo(24 * s, -2 * s, 18 * s, 4 * s);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(10 * s, -9 * s);
-  ctx.lineTo(11 * s, -20 * s);
-  ctx.lineTo(16 * s, -12 * s);
-  ctx.lineTo(19 * s, -19 * s);
-  ctx.lineTo(22 * s, -8 * s);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#22242e';
-  ctx.lineWidth = 4 * s;
-  ctx.beginPath();
-  ctx.moveTo(-18 * s, 0);
-  ctx.quadraticCurveTo(-30 * s, -8 * s, -27 * s, -15 * s);
-  ctx.stroke();
-  ctx.fillStyle = '#30323e';
-  for (let i = -1; i <= 1; i += 1) {
+    ctx.strokeStyle = 'rgba(120, 138, 170, 0.4)';
+    ctx.lineWidth = 1 * s;
     ctx.beginPath();
-    ctx.moveTo(i * 9 * s, -8 * s);
-    ctx.lineTo(i * 9 * s + 3 * s, -15 * s);
-    ctx.lineTo(i * 9 * s + 6 * s, -6 * s);
+    ctx.moveTo((lx + 1.4) * s, 5 * s);
+    ctx.lineTo((lx + phase * 3 + 1.2) * s, ly * s);
+    ctx.stroke();
+    ctx.fillStyle = '#1a1c26';
+    ctx.beginPath();
+    ctx.ellipse((lx + phase * 3) * s, ly * s, 2.6 * s, 1.6 * s, 0, 0, TAU);
     ctx.fill();
   }
-  const glow = 0.6 + 0.4 * Math.sin(creature.bobPhase * 1.5);
-  ctx.fillStyle = `rgba(255, 70, 70, ${glow})`;
+  // Body and shoulder, with a pale back ridge.
+  ctx.fillStyle = fur;
   ctx.beginPath();
-  ctx.arc(16 * s, -8 * s, 2.1 * s, 0, TAU);
-  ctx.arc(21 * s, -7 * s, 1.8 * s, 0, TAU);
+  ctx.ellipse(-2 * s, 1 * s, 20 * s, 9.5 * s, -0.06, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = furLight;
+  ctx.beginPath();
+  ctx.ellipse(-3 * s, -1.5 * s, 16 * s, 5 * s, -0.06, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(-2 * s, 1 * s, 20 * s, 9.5 * s, -0.06, Math.PI * 1.04, Math.PI * 1.96);
+  ctx.stroke();
+  // Hackles along the spine.
+  ctx.fillStyle = '#565f78';
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo((i * 9 - 4) * s, -7 * s);
+    ctx.lineTo(i * 9 * s, -16 * s - Math.abs(i) * 2 * s);
+    ctx.lineTo((i * 9 + 5) * s, -6 * s);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Neck and long muzzle, angled down the hunt.
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.moveTo(10 * s, -6 * s);
+  ctx.quadraticCurveTo(18 * s, -12 * s, 26 * s, -8 * s);
+  ctx.lineTo(29 * s, -2 * s);
+  ctx.quadraticCurveTo(22 * s, 4 * s, 13 * s, 7 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = furLight;
+  ctx.beginPath();
+  ctx.moveTo(14 * s, -8 * s);
+  ctx.quadraticCurveTo(21 * s, -10 * s, 27 * s, -7 * s);
+  ctx.lineTo(27 * s, -4 * s);
+  ctx.quadraticCurveTo(20 * s, -5 * s, 15 * s, -4 * s);
+  ctx.closePath();
+  ctx.fill();
+  // Ears.
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.moveTo(12 * s, -11 * s);
+  ctx.lineTo(12.5 * s, -21 * s);
+  ctx.lineTo(17.5 * s, -13 * s);
+  ctx.lineTo(19 * s, -20 * s);
+  ctx.lineTo(23 * s, -10 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(12.5 * s, -20 * s);
+  ctx.lineTo(13.5 * s, -12 * s);
+  ctx.moveTo(19 * s, -19 * s);
+  ctx.lineTo(20 * s, -11 * s);
+  ctx.stroke();
+  // Nose and fangs.
+  ctx.fillStyle = '#10121a';
+  ctx.beginPath();
+  ctx.ellipse(28.4 * s, -3.4 * s, 1.6 * s, 1.2 * s, 0.2, 0, TAU);
   ctx.fill();
   ctx.fillStyle = '#e8e0d0';
   ctx.beginPath();
-  ctx.moveTo(20 * s, -2 * s);
-  ctx.lineTo(23 * s, 0);
-  ctx.lineTo(20 * s, 1 * s);
+  ctx.moveTo(24.5 * s, 1.4 * s);
+  ctx.lineTo(25.2 * s, 4.2 * s);
+  ctx.lineTo(26.2 * s, 1.2 * s);
+  ctx.moveTo(27 * s, 0.6 * s);
+  ctx.lineTo(27.4 * s, 3.2 * s);
+  ctx.lineTo(28.4 * s, 0.4 * s);
   ctx.fill();
+  // Hot red eyes with a bloom.
+  const glow = 0.62 + 0.38 * Math.sin(creature.bobPhase * 1.5);
+  for (const [ex, ey, er] of [[17.5, -8.5, 2.0], [22.5, -6.8, 1.7]]) {
+    const halo = ctx.createRadialGradient(ex * s, ey * s, 0.4 * s, ex * s, ey * s, 5.4 * s);
+    halo.addColorStop(0, `rgba(255, 90, 70, ${0.5 * glow})`);
+    halo.addColorStop(1, 'rgba(255, 60, 50, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(ex * s, ey * s, 5.4 * s, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 92, 74, ${0.95 * glow})`;
+    ctx.beginPath();
+    ctx.ellipse(ex * s, ey * s, er * 0.72 * s, er * 0.55 * s, -0.2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fff2e8';
+    ctx.beginPath();
+    ctx.arc(ex * s + 0.5 * s, ey * s - 0.5 * s, 0.6 * s, 0, TAU);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
 function wisp(ctx, creature, time) {
   const s = creature.scale;
   const bob = Math.sin(creature.bobPhase * 0.8) * 4;
+  const sway = Math.sin(time * 1.4 + creature.wander) * 2.4;
   ctx.save();
-  ctx.translate(creature.x, creature.y + bob);
-  ctx.globalAlpha = 0.92;
-  ctx.fillStyle = 'rgba(4, 8, 16, 0.18)';
+  ctx.translate(creature.x + sway, creature.y + bob);
+  // Cold aura behind the shroud, never a solid orb.
+  const aura = ctx.createRadialGradient(0, -4 * s, 2 * s, 0, -2 * s, 27 * s);
+  aura.addColorStop(0, 'rgba(120, 210, 238, 0.24)');
+  aura.addColorStop(0.55, 'rgba(90, 178, 214, 0.1)');
+  aura.addColorStop(1, 'rgba(70, 150, 190, 0)');
+  ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.ellipse(0, 20 * s, 12 * s, 4 * s, 0, 0, TAU);
+  ctx.arc(0, -2 * s, 27 * s, 0, TAU);
   ctx.fill();
-  const tail = Math.sin(time * 1.6 + creature.wander) * 4;
-  ctx.fillStyle = 'rgba(121, 199, 232, 0.26)';
-  ctx.beginPath();
-  ctx.moveTo(-9 * s, -2 * s);
-  ctx.quadraticCurveTo(-14 * s - tail, 12 * s, -5 * s, 20 * s);
-  ctx.quadraticCurveTo(0, 12 * s, 5 * s, 20 * s);
-  ctx.quadraticCurveTo(14 * s + tail, 12 * s, 9 * s, -2 * s);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = 'rgba(163, 224, 245, 0.7)';
-  ctx.beginPath();
-  ctx.ellipse(0, -2 * s, 11 * s, 13 * s, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(220, 248, 255, 0.85)';
-  ctx.beginPath();
-  ctx.ellipse(0, -2 * s, 6 * s, 8 * s, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(30, 80, 100, 0.8)';
-  ctx.beginPath();
-  ctx.ellipse(-3.6 * s, -5 * s, 1.2 * s, 2 * s, 0, 0, TAU);
-  ctx.ellipse(3.6 * s, -5 * s, 1.2 * s, 2 * s, 0, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(30, 80, 100, 0.55)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, 0, 2.4 * s, 0.3, Math.PI - 0.3);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(180, 236, 255, 0.35)';
-  for (let i = 0; i < 3; i += 1) {
-    const angle = (i / 3) * TAU + time * 0.8;
+  // Trailing mist tendrils below the hem.
+  ctx.strokeStyle = 'rgba(150, 232, 250, 0.34)';
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i += 1) {
+    const drift = Math.sin(time * 2.1 + i * 1.9 + creature.wander) * 3;
     ctx.beginPath();
-    ctx.arc(Math.cos(angle) * 15 * s, Math.sin(angle) * 11 * s, 1.8, 0, TAU);
+    ctx.moveTo(i * 4 * s, 10 * s);
+    ctx.quadraticCurveTo((i * 7 + drift) * s, 20 * s, (i * 9 + drift) * s, 26 * s + Math.abs(i) * 1.5 * s);
+    ctx.stroke();
+  }
+  // Ragged shroud: hood peak, shoulders, torn hem.
+  ctx.beginPath();
+  ctx.moveTo(-1 * s, -19 * s);
+  ctx.quadraticCurveTo(-9 * s, -12 * s, -10.5 * s, -1 * s);
+  ctx.quadraticCurveTo(-12 * s, 7 * s, -9 * s, 11 * s);
+  ctx.lineTo(-10 * s, 19 * s);
+  ctx.lineTo(-5 * s, 14 * s);
+  ctx.lineTo(-3 * s, 21 * s);
+  ctx.lineTo(0, 15 * s);
+  ctx.lineTo(3 * s, 21 * s);
+  ctx.lineTo(5 * s, 14 * s);
+  ctx.lineTo(10 * s, 19 * s);
+  ctx.lineTo(9 * s, 11 * s);
+  ctx.quadraticCurveTo(12 * s, 7 * s, 10.5 * s, -1 * s);
+  ctx.quadraticCurveTo(9 * s, -12 * s, 1 * s, -19 * s);
+  ctx.closePath();
+  const shroud = ctx.createLinearGradient(0, -18 * s, 0, 20 * s);
+  shroud.addColorStop(0, 'rgba(88, 168, 196, 0.94)');
+  shroud.addColorStop(0.5, 'rgba(44, 104, 130, 0.92)');
+  shroud.addColorStop(1, 'rgba(28, 66, 86, 0.7)');
+  ctx.fillStyle = shroud;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(178, 244, 255, 0.7)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  // A hood interior, dark and hollow.
+  ctx.beginPath();
+  ctx.moveTo(0, -16 * s);
+  ctx.quadraticCurveTo(-7.5 * s, -10 * s, -6 * s, -2 * s);
+  ctx.quadraticCurveTo(0, 2 * s, 6 * s, -2 * s);
+  ctx.quadraticCurveTo(7.5 * s, -10 * s, 0, -16 * s);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(8, 22, 32, 0.9)';
+  ctx.fill();
+  // Skull-pale face inside the hood.
+  ctx.fillStyle = 'rgba(196, 238, 248, 0.82)';
+  ctx.beginPath();
+  ctx.ellipse(0, -6 * s, 4.4 * s, 5.6 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(8, 24, 34, 0.92)';
+  ctx.beginPath();
+  ctx.ellipse(-1.9 * s, -7 * s, 1.3 * s, 2.2 * s, 0.18, 0, TAU);
+  ctx.ellipse(1.9 * s, -7 * s, 1.3 * s, 2.2 * s, -0.18, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#d6fbff';
+  ctx.beginPath();
+  ctx.arc(-1.8 * s, -7.4 * s, 0.7 * s, 0, TAU);
+  ctx.arc(1.8 * s, -7.4 * s, 0.7 * s, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8, 30, 40, 0.8)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(0, -4.4 * s, 1.7 * s, 0.35, Math.PI - 0.35);
+  ctx.stroke();
+  // Skeletal hands trailing at the hem.
+  ctx.strokeStyle = 'rgba(190, 240, 248, 0.55)';
+  ctx.lineWidth = 1.1;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 9 * s, 2 * s);
+    ctx.quadraticCurveTo(side * 14 * s, 7 * s, side * 12 * s, 12 * s);
+    ctx.stroke();
+  }
+  // Cold motes orbiting the shroud.
+  ctx.fillStyle = 'rgba(198, 246, 255, 0.5)';
+  for (let i = 0; i < 4; i += 1) {
+    const angle = (i / 4) * TAU + time * 0.7;
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * 14 * s, Math.sin(angle) * 10 * s - 2 * s, 1.3, 0, TAU);
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Repaint every creature faintly over the dark wash, with a moonlit halo behind it. Without this
+ * the night wash swallows the bodies and only the eyes survive, so three very different creatures
+ * all read as the same glowing orb.
+ */
+function creatureRim(ctx, world) {
+  const dark = darknessOf(world);
+  if (dark < 0.25) return;
+  const time = world.time.elapsed;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  for (const creature of world.creatures) {
+    const s = creature.scale;
+    const tint = creature.family === 'wolf' ? '150, 172, 206' : creature.family === 'bat' ? '166, 124, 236' : '130, 222, 245';
+    const bob = creature.family === 'wisp' ? Math.sin(creature.bobPhase * 0.8) * 4 : 0;
+    const halo = ctx.createRadialGradient(creature.x, creature.y + bob, 4 * s, creature.x, creature.y + bob, 32 * s);
+    halo.addColorStop(0, `rgba(${tint}, ${0.16 * dark})`);
+    halo.addColorStop(1, `rgba(${tint}, 0)`);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(creature.x, creature.y + bob, 32 * s, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.38 + 0.34 * dark;
+    if (creature.family === 'bat') bat(ctx, creature, time);
+    else if (creature.family === 'wolf') wolf(ctx, creature);
+    else wisp(ctx, creature, time);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -1729,6 +1945,10 @@ function lightPass(ctx, world) {
     ctx.arc(player.x, player.y - 12, radius, 0, TAU);
     ctx.fill();
   }
+
+  // Creatures get the same treatment: a faint repaint plus a moonlit halo, so a gloombat, a shade
+  // wolf and a fog wisp stay three different silhouettes instead of three sets of floating eyes.
+  creatureRim(ctx, world);
 
   // The keeper is repainted faintly over all that light, so his hat and coat keep their colour
   // instead of dissolving into the glow he carries.

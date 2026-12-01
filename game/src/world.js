@@ -378,7 +378,7 @@ export function createWorld(seed = 7) {
     stats: { health: STATS.healthMax, hunger: STATS.hungerMax, warmth: STATS.warmthMax },
     resources: { wood: 0, stone: 0, fiber: 0, berries: 0, fish: 0 },
     inventory: { campfire: 0, torch: 0, spear: 0, palisade: 0, bandage: 0, meal: 0 },
-    tools: { spear: false, lantern: false, rod: false, axe: false },
+    tools: { spear: false, lantern: false, rod: false, axe: false, cloak: false },
     selected: 0,
     player: { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, facing: 0, moving: false, step: 0, swing: 0, gather: 0, hurt: 0, cast: 0, action: 'idle' },
     beam: { angle: 0.7 },
@@ -406,6 +406,7 @@ export function createWorld(seed = 7) {
     combo: 0,
     comboTimer: 0,
     repelled: 0,
+    repelledBy: { bat: 0, wolf: 0, wisp: 0 },
     nightsSurvived: 0,
     gathered: 0,
     crafted: 0,
@@ -431,7 +432,7 @@ export function resetWorld(world, seed = world.seed) {
   world.stats = { health: STATS.healthMax, hunger: STATS.hungerMax, warmth: STATS.warmthMax };
   world.resources = { wood: 0, stone: 0, fiber: 0, berries: 0, fish: 0 };
   world.inventory = { campfire: 0, torch: 0, spear: 0, palisade: 0, bandage: 0, meal: 0 };
-  world.tools = { spear: false, lantern: false, rod: false, axe: false };
+  world.tools = { spear: false, lantern: false, rod: false, axe: false, cloak: false };
   world.selected = 0;
   world.player = {
     x: PLAYER_SPAWN.x,
@@ -529,6 +530,7 @@ export function resetWorld(world, seed = world.seed) {
   world.combo = 0;
   world.comboTimer = 0;
   world.repelled = 0;
+  world.repelledBy = { bat: 0, wolf: 0, wisp: 0 };
   world.nightsSurvived = 0;
   world.gathered = 0;
   world.crafted = 0;

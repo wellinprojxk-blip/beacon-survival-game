@@ -200,6 +200,7 @@ export function registerRepel(world, creature, reason) {
   if (creature.repelTimer > 0) return 0;
   creature.repelTimer = 5.5;
   world.repelled += 1;
+  if (world.repelledBy) world.repelledBy[creature.family] = (world.repelledBy[creature.family] ?? 0) + 1;
   world.combo = Math.min(20, world.combo + 1);
   world.comboTimer = 5;
   const multiplier = 1 + Math.min(10, world.combo - 1) * 0.2;

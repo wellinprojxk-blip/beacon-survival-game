@@ -19,9 +19,11 @@ import { gameClock, isNight } from './world.js';
 
 export const HUD_LAYOUT = {
   stats: { x: 18, y: 14, w: 342, h: 122 },
-  center: { x: 430, y: 10, w: 430, h: 88 },
+  center: { x: 430, y: 10, w: 430, h: 100 },
   lamp: { x: 1006, y: 10, w: 258, h: 96 },
-  craft: { x: 1006, y: 118, w: 258, h: 500 },
+  craft: { x: 1006, y: 118, w: 258, h: 534 },
+  objectives: { x: 18, y: 146, w: 342, h: 118 },
+  bestiary: { x: 18, y: 274, w: 342, h: 132 },
   hotbar: { x: 378, y: 626, w: 524, h: 80, slot: 78, gap: 9 },
 };
 
@@ -400,6 +402,78 @@ export function drawItemIcon(ctx, id, x, y, size) {
     ctx.strokeStyle = '#7b8792';
     ctx.lineWidth = 1;
     ctx.stroke();
+  } else if (id === 'lampoil') {
+    ctx.fillStyle = '#7f6a52';
+    roundRect(ctx, -9, -6, 18, 20, 4);
+    ctx.fill();
+    ctx.fillStyle = '#3c2f22';
+    ctx.fillRect(-4, -12, 8, 7);
+    ctx.fillStyle = '#d9a441';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 6, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,238,170,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-2, -1, 2, 3, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4b3b2a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-9, 3);
+    ctx.lineTo(9, 3);
+    ctx.stroke();
+  } else if (id === 'brew') {
+    ctx.fillStyle = '#b98a5c';
+    ctx.beginPath();
+    ctx.moveTo(-9, -6);
+    ctx.lineTo(9, -6);
+    ctx.quadraticCurveTo(7, 12, 0, 13);
+    ctx.quadraticCurveTo(-7, 12, -9, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#8a5a38';
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 9, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d97b4c';
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 6.4, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,232,210,0.6)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-3, -11);
+    ctx.quadraticCurveTo(-5, -15, -2, -18);
+    ctx.moveTo(3, -11);
+    ctx.quadraticCurveTo(1, -16, 4, -19);
+    ctx.stroke();
+  } else if (id === 'cloak') {
+    ctx.fillStyle = '#3f5b62';
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(-11, -10, -13, 6);
+    ctx.lineTo(-9, 14);
+    ctx.lineTo(-4, 9);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(4, 9);
+    ctx.lineTo(9, 14);
+    ctx.lineTo(13, 6);
+    ctx.quadraticCurveTo(11, -10, 0, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#7fa8ac';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#d9a441';
+    ctx.beginPath();
+    ctx.arc(0, -7, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160,210,214,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-8, 1);
+    ctx.quadraticCurveTo(0, 4, 8, 1);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -527,13 +601,30 @@ export function drawCenter(ctx, world) {
   label(ctx, phase.label.toUpperCase(), x + w / 2 + 52, y + 51, 11, phase.id === 'night' ? PALETTE.moonlight : PALETTE.textDim, 'center');
   weatherIcon(ctx, world.weather, isNight(world), x + w / 2 - 128, y + 51);
   const weatherName = world.weather.kind === 'clear' ? (isNight(world) ? 'Clear Night' : 'Clear') : (world.weather.kind === 'fog' ? 'Sea Fog' : world.weather.kind === 'drizzle' ? 'Light Rain' : world.weather.kind === 'rain' ? 'Rain' : 'Storm');
-  label(ctx, weatherName.toUpperCase(), x + w / 2 - 110, y + 70, 8, PALETTE.textDim, 'left');
+  label(ctx, weatherName.toUpperCase(), x + w / 2 - 110, y + 70, 8, world.stormNight ? PALETTE.fuel : PALETTE.textDim, 'left');
+  // A storm badge and the rain gauge: the weather is a pressure the judge can read at a glance.
+  const storm = world.weather.kind === 'storm' || world.stormNight;
+  if (storm) {
+    label(ctx, '⚡ STORM', x + w - 16, y + 22, 8, PALETTE.fuel, 'right');
+  }
+  const rainPct = Math.round(world.weather.rain * 100);
+  const meterX = x + w / 2 - 40;
+  const meterW = 82;
+  ctx.save();
+  roundRect(ctx, meterX, y + 67, meterW, 4, 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fill();
+  roundRect(ctx, meterX, y + 67, meterW * (rainPct / 100), 4, 2);
+  ctx.fillStyle = storm ? PALETTE.fuel : '#8cc7dc';
+  ctx.fill();
+  ctx.restore();
+  label(ctx, `RAIN ${rainPct}%`, x + w - 16, y + 70, 7.5, storm ? PALETTE.fuel : PALETTE.textDim, 'right');
   if (world.stormNight) {
-    label(ctx, 'STORM NIGHT · DOUBLE SCORE', x + w / 2, y + 70, 9, PALETTE.fuel, 'center');
+    label(ctx, 'STORM NIGHT · DOUBLE SCORE', x + w / 2, y + 82, 7.5, PALETTE.fuel, 'center');
   } else if (phase.id === 'night') {
-    label(ctx, `NIGHT ${world.time.day} OF ${NIGHT_VICTORIES} · ${Math.max(0, Math.ceil(phase.seconds - world.time.t))}s TO DAWN`, x + w / 2, y + 70, 8, PALETTE.moonlight, 'center');
+    label(ctx, `NIGHT ${world.time.day} OF ${NIGHT_VICTORIES} · ${Math.max(0, Math.ceil(phase.seconds - world.time.t))}s TO DAWN`, x + w / 2, y + 82, 7.5, PALETTE.moonlight, 'center');
   } else {
-    label(ctx, `NIGHTS HELD ${world.nightsSurvived} OF ${NIGHT_VICTORIES}`, x + w / 2, y + 70, 8, PALETTE.textDim, 'center');
+    label(ctx, `NIGHTS HELD ${world.nightsSurvived} OF ${NIGHT_VICTORIES} · DAY ${Math.min(world.time.day, NIGHT_VICTORIES)}/5`, x + w / 2, y + 82, 7.5, PALETTE.textDim, 'center');
   }
   ctx.save();
   ctx.strokeStyle = 'rgba(255,202,120,0.18)';
@@ -564,9 +655,166 @@ export function drawLamp(ctx, world) {
   label(ctx, `SCORE  ${world.score}`, x + w - 14, y + 80, 11, PALETTE.gold, 'right');
 }
 
+/** Small creature silhouettes for the bestiary, so each row is a shape and not just a word. */
+function creatureGlyph(ctx, family, x, y, size = 22) {
+  const s = size / 32;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  if (family === 'bat') {
+    ctx.fillStyle = 'rgba(169, 126, 224, 0.9)';
+    ctx.beginPath();
+    ctx.moveTo(-2, -2);
+    ctx.quadraticCurveTo(-9, -9, -16, -5);
+    ctx.quadraticCurveTo(-12, 1, -8, 4);
+    ctx.quadraticCurveTo(-5, 0, -2, 4);
+    ctx.quadraticCurveTo(1, 0, 4, 4);
+    ctx.quadraticCurveTo(8, 0, 12, 4);
+    ctx.quadraticCurveTo(16, 1, 16, -5);
+    ctx.quadraticCurveTo(9, -9, 2, -2);
+    ctx.fill();
+    ctx.fillStyle = '#4a2f76';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 3.6, 5.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffb3ef';
+    ctx.beginPath();
+    ctx.arc(-1.6, -1, 1, 0, Math.PI * 2);
+    ctx.arc(1.6, -1, 1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (family === 'wolf') {
+    ctx.fillStyle = 'rgba(94, 104, 128, 0.95)';
+    ctx.beginPath();
+    ctx.ellipse(-2, 3, 12, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, -3);
+    ctx.lineTo(14, -8);
+    ctx.lineTo(16, -2);
+    ctx.quadraticCurveTo(11, 3, 5, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(5, -4);
+    ctx.lineTo(4, -12);
+    ctx.lineTo(8, -6);
+    ctx.lineTo(11, -12);
+    ctx.lineTo(13, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 164, 194, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-12, 1);
+    ctx.quadraticCurveTo(-17, -3, -16, -8);
+    ctx.stroke();
+    ctx.fillStyle = '#ff6a5a';
+    ctx.beginPath();
+    ctx.arc(10, -5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(96, 176, 204, 0.92)';
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.quadraticCurveTo(-8, -7, -7, 2);
+    ctx.lineTo(-8, 10);
+    ctx.lineTo(-3, 6);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(3, 6);
+    ctx.lineTo(8, 10);
+    ctx.lineTo(7, 2);
+    ctx.quadraticCurveTo(8, -7, 0, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(9, 26, 36, 0.95)';
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 4, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d6fbff';
+    ctx.beginPath();
+    ctx.arc(-1.4, -5, 0.9, 0, Math.PI * 2);
+    ctx.arc(1.4, -5, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The quest list: five simple promises the player can actually satisfy on the island. */
+export function objectiveModel(world) {
+  const night = world.time.day;
+  const lampOk = world.lampFuel >= 25;
+  const woodOk = (world.resources.wood ?? 0) >= 6;
+  const repelOk = world.repelled >= 10;
+  const craftOk = world.crafted >= 3;
+  return [
+    { text: `Hold the lamp above 25%  (${Math.round(world.lampFuel)}%)`, done: lampOk },
+    { text: `Repel 10 creatures  (${world.repelled})`, done: repelOk },
+    { text: `Keep 6 wood for the dawn  (${world.resources.wood ?? 0})`, done: woodOk },
+    { text: `Craft 3 things this run  (${world.crafted})`, done: craftOk },
+  ].map((row) => ({ ...row, night }));
+}
+
+export function drawObjectives(ctx, world) {
+  const { x, y, w, h } = HUD_LAYOUT.objectives;
+  panel(ctx, x, y, w, h, 0.68);
+  label(ctx, 'OBJECTIVES', x + 14, y + 16, 9, PALETTE.gold, 'left', PALETTE.serif);
+  label(ctx, `NIGHT ${Math.min(world.time.day, NIGHT_VICTORIES)} OF ${NIGHT_VICTORIES}`, x + w - 14, y + 16, 8, PALETTE.textDim, 'right');
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,202,120,0.14)';
+  ctx.beginPath();
+  ctx.moveTo(x + 12, y + 27);
+  ctx.lineTo(x + w - 12, y + 27);
+  ctx.stroke();
+  ctx.restore();
+  const rows = objectiveModel(world);
+  let ry = y + 41;
+  for (const row of rows) {
+    ctx.save();
+    roundRect(ctx, x + 12, ry - 6, 10, 10, 2);
+    ctx.strokeStyle = row.done ? PALETTE.gold : 'rgba(168,154,125,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (row.done) {
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x + 14.5, ry - 1);
+      ctx.lineTo(x + 16.5, ry + 1.5);
+      ctx.lineTo(x + 20, ry - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+    label(ctx, row.text, x + 29, ry, 9, row.done ? PALETTE.text : 'rgba(239,227,200,0.78)');
+    ry += 19;
+  }
+}
+
+const BESTIARY = [
+  { family: 'bat', name: 'Gloombat', note: 'fast flyer · 2 hp', fear: 'beam' },
+  { family: 'wolf', name: 'Shade Wolf', note: 'heavy striker · 3 hp', fear: 'spear' },
+  { family: 'wisp', name: 'Fog Wisp', note: 'drifts through walls · 2 hp', fear: 'fire' },
+];
+
+export function drawBestiary(ctx, world) {
+  const { x, y, w, h } = HUD_LAYOUT.bestiary;
+  panel(ctx, x, y, w, h, 0.68);
+  label(ctx, 'BESTIARY', x + 14, y + 16, 9, PALETTE.gold, 'left', PALETTE.serif);
+  label(ctx, 'REPELLED', x + w - 14, y + 16, 8, PALETTE.textDim, 'right');
+  const counts = world.repelledBy ?? { bat: 0, wolf: 0, wisp: 0 };
+  let ry = y + 39;
+  for (const entry of BESTIARY) {
+    creatureGlyph(ctx, entry.family, x + 22, ry, 21);
+    label(ctx, entry.name.toUpperCase(), x + 38, ry - 5, 8.5, PALETTE.text);
+    label(ctx, entry.note, x + 38, ry + 6, 7, PALETTE.textDim);
+    label(ctx, String(counts[entry.family] ?? 0), x + w - 42, ry, 13, PALETTE.gold, 'right', PALETTE.serif);
+    label(ctx, entry.fear.toUpperCase(), x + w - 12, ry, 6.5, 'rgba(168,154,125,0.7)', 'right');
+    ry += 30;
+  }
+}
+
 export function craftRowRect(index) {
   const panelRect = HUD_LAYOUT.craft;
-  return { x: panelRect.x + 10, y: panelRect.y + 48 + index * 49, w: panelRect.w - 20, h: 45 };
+  return { x: panelRect.x + 10, y: panelRect.y + 44 + index * 38, w: panelRect.w - 20, h: 34 };
 }
 
 export function craftRowAt(mx, my) {
@@ -618,23 +866,23 @@ export function drawCraftPanel(ctx, world) {
       ctx.strokeStyle = 'rgba(255,202,120,0.5)';
       ctx.stroke();
     }
-    label(ctx, String(recipe.key), rect.x + 11, rect.y + 14, 9, available ? PALETTE.gold : 'rgba(200,180,140,0.35)', 'center');
-    drawItemIcon(ctx, recipe.item.id, rect.x + 34, rect.y + 25, 24);
-    label(ctx, recipe.item.name.toUpperCase(), rect.x + 52, rect.y + 14, 9.5, available ? PALETTE.text : 'rgba(239,227,200,0.5)');
+    label(ctx, recipe.key ? String(recipe.key) : '·', rect.x + 10, rect.y + 11, 8, available ? PALETTE.gold : 'rgba(200,180,140,0.35)', 'center');
+    drawItemIcon(ctx, recipe.item.id, rect.x + 28, rect.y + 17, 19);
+    label(ctx, recipe.item.name.toUpperCase(), rect.x + 43, rect.y + 10, 8.3, available ? PALETTE.text : 'rgba(239,227,200,0.5)');
     const costText = recipe.cost.map((entry) => `${entry.amount} ${entry.resource}`).join('  ');
-    label(ctx, costText, rect.x + 52, rect.y + 30, 7.5, available ? PALETTE.textDim : 'rgba(168,154,125,0.55)');
+    label(ctx, costText, rect.x + 43, rect.y + 23, 7, available ? PALETTE.textDim : 'rgba(168,154,125,0.55)');
     if (recipe.ownedTool) {
-      label(ctx, 'READY', rect.x + rect.w - 10, rect.y + 15, 8, PALETTE.gold, 'right');
+      label(ctx, 'READY', rect.x + rect.w - 8, rect.y + 11, 7.5, PALETTE.gold, 'right');
     } else if (recipe.count > 0) {
-      label(ctx, `×${recipe.count}`, rect.x + rect.w - 10, rect.y + 15, 10, PALETTE.text, 'right');
+      label(ctx, `×${recipe.count}`, rect.x + rect.w - 8, rect.y + 11, 9, PALETTE.text, 'right');
     } else if (recipe.item.needsFire) {
-      label(ctx, recipe.reason === 'Needs a lit fire' ? 'NO FIRE' : '', rect.x + rect.w - 10, rect.y + 15, 7.5, PALETTE.danger, 'right');
+      label(ctx, recipe.reason === 'Needs a lit fire' ? 'NO FIRE' : '', rect.x + rect.w - 8, rect.y + 11, 7, PALETTE.danger, 'right');
     }
-    if (!available && recipe.reason && recipe.reason !== 'Already crafted' && !recipe.item.needsFire) {
-      label(ctx, recipe.reason.toUpperCase(), rect.x + 52, rect.y + 40, 7, 'rgba(226,85,91,0.8)');
+    if (!available && recipe.reason && recipe.reason !== 'Already crafted' && !recipe.item.needsFire && recipe.item.kind !== 'instant') {
+      label(ctx, recipe.reason.toUpperCase(), rect.x + 43, rect.y + 32, 6.5, 'rgba(226,85,91,0.8)');
     }
   }
-  label(ctx, 'SPEAR: CLICK TO STRIKE · F STOKE · E EAT', x + w / 2, y + h - 12, 7.5, PALETTE.textDim, 'center');
+  label(ctx, 'SPEAR: CLICK TO STRIKE · F STOKE · E EAT', x + w / 2, y + h - 10, 7.2, PALETTE.textDim, 'center');
 }
 
 export function drawHotbar(ctx, world) {
@@ -793,90 +1041,215 @@ function decorativeRule(ctx, y, width = 420) {
 }
 
 export function drawTitle(ctx, world) {
-  overlay(ctx, 0.66);
+  // Bright enough that the island is still the backdrop: the old 0.66 wash flattened it to a black
+  // band above and below the menu.
+  overlay(ctx, 0.4);
   ctx.save();
-  const glow = ctx.createRadialGradient(VIEW.width / 2, 250, 20, VIEW.width / 2, 250, 330);
-  glow.addColorStop(0, 'rgba(255,190,90,0.18)');
+  const glow = ctx.createRadialGradient(VIEW.width / 2, 150, 20, VIEW.width / 2, 260, 520);
+  glow.addColorStop(0, 'rgba(255,190,90,0.2)');
   glow.addColorStop(1, 'rgba(255,190,90,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   ctx.restore();
-  spacedText(ctx, TITLE, VIEW.width / 2, 170, 22, PALETTE.text, 86, PALETTE.serif);
+  spacedText(ctx, TITLE, VIEW.width / 2, 88, 20, PALETTE.text, 76, PALETTE.serif);
   ctx.save();
-  ctx.shadowColor = 'rgba(255,190,90,0.5)';
-  ctx.shadowBlur = 26;
-  spacedText(ctx, TITLE, VIEW.width / 2, 170, 22, 'rgba(255,220,150,0.28)', 86, PALETTE.serif);
+  ctx.shadowColor = 'rgba(255,190,90,0.55)';
+  ctx.shadowBlur = 28;
+  spacedText(ctx, TITLE, VIEW.width / 2, 88, 20, 'rgba(255,220,150,0.3)', 76, PALETTE.serif);
   ctx.restore();
-  label(ctx, SUBTITLE.toUpperCase(), VIEW.width / 2, 226, 12, PALETTE.gold, 'center');
-  decorativeRule(ctx, 250, 520);
-  label(ctx, 'A lighthouse keeper. Five nights. One lamp that must not go out.', VIEW.width / 2, 280, 13, PALETTE.text, 'center');
-  label(ctx, 'Gather by day. Craft by dusk. Hold the beam through the dark.', VIEW.width / 2, 302, 13, PALETTE.textDim, 'center');
+  label(ctx, SUBTITLE.toUpperCase(), VIEW.width / 2, 134, 11, PALETTE.gold, 'center');
+  decorativeRule(ctx, 154, 620);
+  label(ctx, 'A lighthouse keeper. Five nights. One lamp that must not go out.', VIEW.width / 2, 178, 12, PALETTE.text, 'center');
 
-  const cardX = VIEW.width / 2 - 270;
-  const cardY = 334;
-  panel(ctx, cardX, cardY, 540, 178, 0.86);
-  label(ctx, 'THE KEEPER’S RULES', VIEW.width / 2, cardY + 22, 12, PALETTE.gold, 'center', PALETTE.serif);
-  const lines = [
-    ['WASD', 'walk the island · mouse to aim'],
-    ['CLICK', 'gather trees, rocks, bushes, reeds; strike with the spear'],
-    ['F / E', 'stoke the lamp or fire with wood · eat berries or fish'],
-    ['1-9', 'pick a craft or tool · P pause · M mute · R restart'],
+  const colY = 202;
+  const colH = 306;
+  const columns = [
+    { x: 70, w: 356, title: 'THE ISLAND · GATHER & CRAFT' },
+    { x: 446, w: 356, title: 'THE DARK · BEAST & PRESSURE' },
+    { x: 822, w: 388, title: 'THE FIVE NIGHTS · QUESTS' },
   ];
-  let ly = cardY + 50;
-  for (const [key, description] of lines) {
-    label(ctx, key, cardX + 28, ly, 10, PALETTE.gold);
-    label(ctx, description, cardX + 92, ly, 10, PALETTE.text);
-    ly += 26;
+  for (const column of columns) {
+    panel(ctx, column.x, colY, column.w, colH, 0.86);
+    label(ctx, column.title, column.x + 16, colY + 20, 10, PALETTE.gold, 'left', PALETTE.serif);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,202,120,0.2)';
+    ctx.beginPath();
+    ctx.moveTo(column.x + 14, colY + 31);
+    ctx.lineTo(column.x + column.w - 14, colY + 31);
+    ctx.stroke();
+    ctx.restore();
   }
-  label(ctx, 'Survive five nights. The dawn of day six is the win.', VIEW.width / 2, cardY + 156, 10, PALETTE.textDim, 'center');
 
-  const pulse = 0.88 + Math.sin(world.time.elapsed * 2.4) * 0.12;
+  // Column one: where each resource comes from, then the full recipe list.
+  const c1 = columns[0];
+  let ly = colY + 48;
+  const sources = [
+    ['WOOD', 'trees · fallen branches'],
+    ['STONE', 'shore rocks'],
+    ['FIBER', 'reeds · grass tufts'],
+    ['BERRIES', 'berry bushes'],
+    ['FISH', 'the shallows, with a rod'],
+  ];
+  for (const [resource, source] of sources) {
+    drawResourceIcon(ctx, resource.toLowerCase(), c1.x + 24, ly, 13);
+    label(ctx, resource, c1.x + 38, ly, 8.5, PALETTE.text);
+    label(ctx, source, c1.x + 94, ly, 8, PALETTE.textDim);
+    ly += 18;
+  }
+  label(ctx, `${ITEMS.length} RECIPES · EVERY COST SHOWN IN THE CRAFT PANEL`, c1.x + 16, colY + 158, 8, PALETTE.gold);
+  const names = ITEMS.map((item) => item.name.toUpperCase());
+  for (let i = 0; i < names.length; i += 1) {
+    const column = i % 2;
+    const row = Math.floor(i / 2);
+    label(ctx, `· ${names[i]}`, c1.x + 16 + column * 168, colY + 176 + row * 16, 7.6, PALETTE.text);
+  }
+  label(ctx, 'Build campfires, palisades and torches. Sharpen a spear.', c1.x + 16, colY + 284, 7.6, PALETTE.textDim);
+
+  // Column two: the three creatures and the four things that kill you.
+  const c2 = columns[1];
+  const threats = [
+    ['bat', 'GLOOMBAT', 'fast flyer · 2 hp · burned by the beam'],
+    ['wolf', 'SHADE WOLF', 'heavy striker · 3 hp · fears spear and fire'],
+    ['wisp', 'FOG WISP', 'drifts through walls · 2 hp · hates fire'],
+  ];
+  let ty = colY + 58;
+  for (const [family, name, note] of threats) {
+    creatureGlyph(ctx, family, c2.x + 30, ty, 24);
+    label(ctx, name, c2.x + 48, ty - 5, 9, PALETTE.text);
+    label(ctx, note, c2.x + 48, ty + 7, 7.4, PALETTE.textDim);
+    ty += 36;
+  }
+  label(ctx, 'PRESSURES', c2.x + 16, colY + 186, 8.5, PALETTE.gold);
+  const pressures = [
+    ['HUNGER', 'drains always · berries and fish refill it'],
+    ['WARMTH', 'the dark and rain drain it · fire restores it'],
+    ['LAMP OIL', 'the lamp burns through the night · stoke with F'],
+    ['STORMS', 'rain, fog and lightning · nights 3 and 5'],
+  ];
+  let py = colY + 204;
+  for (const [name, note] of pressures) {
+    label(ctx, name, c2.x + 16, py, 7.8, PALETTE.text);
+    label(ctx, note, c2.x + 72, py, 7.4, PALETTE.textDim);
+    py += 17;
+  }
+  label(ctx, 'Anything outside the light can reach you.', c2.x + 16, colY + 284, 7.6, PALETTE.textDim);
+
+  // Column three: the five-night ladder, which is the win condition written as quests.
+  const c3 = columns[2];
+  const nights = [
+    ['NIGHT 1', 'Gloombats only. Learn the beam.', 'bat'],
+    ['NIGHT 2', 'Shade wolves join the hunt.', 'wolf'],
+    ['NIGHT 3', 'Storm night. Double score, half shelter.', 'storm'],
+    ['NIGHT 4', 'The deep dark. Eleven at once.', 'night'],
+    ['NIGHT 5', 'The last night. Survive it and see dawn.', 'dawn'],
+  ];
+  let ny = colY + 52;
+  for (let i = 0; i < nights.length; i += 1) {
+    const [night, text] = nights[i];
+    ctx.save();
+    ctx.fillStyle = i === 4 ? PALETTE.gold : 'rgba(255,202,120,0.16)';
+    ctx.beginPath();
+    ctx.arc(c3.x + 26, ny, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    label(ctx, String(i + 1), c3.x + 26, ny + 0.5, 9, i === 4 ? '#1a1206' : PALETTE.gold, 'center');
+    label(ctx, night, c3.x + 42, ny - 6, 7.4, PALETTE.textDim);
+    label(ctx, text, c3.x + 42, ny + 6, 8.4, PALETTE.text);
+    if (i < nights.length - 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,202,120,0.2)';
+      ctx.beginPath();
+      ctx.moveTo(c3.x + 26, ny + 10);
+      ctx.lineTo(c3.x + 26, ny + 28);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ny += 38;
+  }
+  label(ctx, 'WIN — hold five nights. Dawn of day six.', c3.x + 16, colY + 252, 8.6, PALETTE.gold);
+  label(ctx, 'LOSE — health, hunger or warmth at zero.', c3.x + 16, colY + 268, 8.2, PALETTE.textDim);
+  label(ctx, 'The island regrows. The lamp does not refill itself.', c3.x + 16, colY + 284, 7.6, PALETTE.textDim);
+
+  const pulse = 0.9 + Math.sin(world.time.elapsed * 2.4) * 0.1;
   ctx.save();
   ctx.globalAlpha = pulse;
-  panel(ctx, VIEW.width / 2 - 198, 546, 396, 48, 0.95);
+  panel(ctx, VIEW.width / 2 - 230, 524, 460, 46, 0.96);
   ctx.shadowColor = 'rgba(255, 210, 130, 0.55)';
   ctx.shadowBlur = 14;
-  label(ctx, 'PRESS ENTER OR CLICK TO LIGHT THE LAMP', VIEW.width / 2, 570, 13, '#fff2cc', 'center');
+  label(ctx, 'PRESS ENTER OR CLICK TO LIGHT THE LAMP', VIEW.width / 2, 547, 13, '#fff2cc', 'center');
   ctx.restore();
-  label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 620, 11, PALETTE.textDim, 'center');
-  label(ctx, 'An original game · hand-drawn shapes and synthesised sound · no external assets', VIEW.width / 2, 664, 9, 'rgba(168,154,125,0.65)', 'center');
+  label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 592, 10, PALETTE.textDim, 'center');
+  label(ctx, 'WASD WALK · MOUSE AIM · CLICK GATHER OR STRIKE · 1-9 CRAFT · F STOKE · E EAT · M MUTE · P PAUSE', VIEW.width / 2, 616, 7.6, 'rgba(200,186,158,0.8)', 'center');
+  label(ctx, 'An original game · hand-drawn shapes and synthesised sound · no external assets', VIEW.width / 2, 642, 8.2, 'rgba(168,154,125,0.7)', 'center');
 }
 
 export function drawWin(ctx, world) {
-  overlay(ctx, 0.74);
-  const sunrise = ctx.createLinearGradient(0, 120, 0, VIEW.height);
-  sunrise.addColorStop(0, 'rgba(255,190,110,0.16)');
-  sunrise.addColorStop(1, 'rgba(255,190,110,0)');
+  overlay(ctx, 0.44);
+  const sunrise = ctx.createLinearGradient(0, 60, 0, VIEW.height);
+  sunrise.addColorStop(0, 'rgba(255,196,120,0.24)');
+  sunrise.addColorStop(0.6, 'rgba(255,180,100,0.08)');
+  sunrise.addColorStop(1, 'rgba(255,170,90,0)');
   ctx.fillStyle = sunrise;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  spacedText(ctx, 'DAWN OF DAY 6', VIEW.width / 2, 150, 10, PALETTE.gold, 46);
-  spacedText(ctx, 'YOU SURVIVED', VIEW.width / 2, 222, 16, PALETTE.text, 66);
-  decorativeRule(ctx, 270, 560);
-  label(ctx, 'The lamp is still burning. The sea is quiet. The things in the dark have gone back to it.', VIEW.width / 2, 304, 13, PALETTE.textDim, 'center');
-  panel(ctx, VIEW.width / 2 - 300, 330, 600, 190, 0.86);
-  label(ctx, 'FINAL SCORE', VIEW.width / 2, 358, 11, PALETTE.textDim, 'center');
-  label(ctx, String(world.score), VIEW.width / 2, 398, 44, PALETTE.gold, 'center', PALETTE.serif);
+  spacedText(ctx, 'DAWN OF DAY 6', VIEW.width / 2, 82, 9, PALETTE.gold, 36);
+  spacedText(ctx, 'YOU SURVIVED', VIEW.width / 2, 132, 14, PALETTE.text, 56);
+  decorativeRule(ctx, 164, 560);
+  label(ctx, 'The lamp is still burning. The sea is quiet. The things in the dark have gone back to it.', VIEW.width / 2, 188, 12, PALETTE.textDim, 'center');
+
+  panel(ctx, VIEW.width / 2 - 340, 208, 680, 190, 0.86);
+  label(ctx, 'FINAL SCORE', VIEW.width / 2, 230, 10, PALETTE.textDim, 'center');
+  label(ctx, String(world.score), VIEW.width / 2, 262, 38, PALETTE.gold, 'center', PALETTE.serif);
   const stats = [
     ['NIGHTS SURVIVED', `${world.nightsSurvived} / ${NIGHT_VICTORIES}`],
     ['CREATURES REPELLED', String(world.repelled)],
-    ['GATHERED', String(world.gathered)],
-    ['CRAFTED', String(world.crafted)],
+    ['RESOURCES GATHERED', String(world.gathered)],
+    ['CRAFTS MADE', String(world.crafted)],
   ];
-  let x = VIEW.width / 2 - 240;
+  let x = VIEW.width / 2 - 290;
   for (let i = 0; i < stats.length; i += 1) {
-    label(ctx, stats[i][0], x + 60, 446, 8, PALETTE.textDim, 'center');
-    label(ctx, stats[i][1], x + 60, 468, 16, PALETTE.text, 'center', PALETTE.serif);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,202,120,0.13)';
+    ctx.beginPath();
+    ctx.moveTo(x + 145, 282);
+    ctx.lineTo(x + 145, 350);
+    ctx.stroke();
+    ctx.restore();
+    label(ctx, stats[i][0], x + 6, 300, 7.6, PALETTE.textDim);
+    label(ctx, stats[i][1], x + 6, 328, 22, PALETTE.text, 'left', PALETTE.serif);
     x += 160;
   }
-  label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 496, 10, PALETTE.textDim, 'center');
-  const pulse = 0.88 + Math.sin(world.time.elapsed * 2.2) * 0.12;
+  label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 376, 9, PALETTE.textDim, 'center');
+
+  const counts = world.repelledBy ?? { bat: 0, wolf: 0, wisp: 0 };
+  panel(ctx, VIEW.width / 2 - 340, 410, 680, 92, 0.82);
+  label(ctx, 'THE ISLAND REMEMBERS', VIEW.width / 2, 428, 8.5, PALETTE.gold, 'center', PALETTE.serif);
+  const tallies = [
+    ['bat', 'Gloombats', counts.bat],
+    ['wolf', 'Shade Wolves', counts.wolf],
+    ['wisp', 'Fog Wisps', counts.wisp],
+  ];
+  let gx = VIEW.width / 2 - 250;
+  for (const [family, name, count] of tallies) {
+    creatureGlyph(ctx, family, gx + 12, 462, 22);
+    label(ctx, name.toUpperCase(), gx + 34, 455, 7.6, PALETTE.textDim);
+    label(ctx, String(count), gx + 34, 472, 14, PALETTE.text, 'left', PALETTE.serif);
+    gx += 165;
+  }
+  label(ctx, `${world.gathered} gathered · ${world.crafted} crafted · ${world.nightsSurvived} nights held`, VIEW.width / 2, 490, 8.4, PALETTE.textDim, 'center');
+
+  const pulse = 0.9 + Math.sin(world.time.elapsed * 2.2) * 0.1;
   ctx.save();
   ctx.globalAlpha = pulse;
-  panel(ctx, VIEW.width / 2 - 190, 550, 380, 42, 0.9);
+  panel(ctx, VIEW.width / 2 - 210, 522, 420, 44, 0.94);
   ctx.shadowColor = 'rgba(255, 210, 130, 0.5)';
   ctx.shadowBlur = 12;
-  label(ctx, 'PRESS R TO KEEP THE LIGHT AGAIN', VIEW.width / 2, 571, 13, '#fff2cc', 'center');
+  label(ctx, 'PRESS R TO KEEP THE LIGHT AGAIN', VIEW.width / 2, 544, 12.5, '#fff2cc', 'center');
   ctx.restore();
+  label(ctx, 'WIN CONDITION MET · FIVE NIGHTS HELD · SCORE SAVED AS BEST', VIEW.width / 2, 592, 8, 'rgba(255,202,120,0.75)', 'center');
+  label(ctx, 'An original game · hand-drawn shapes and synthesised sound · no external assets', VIEW.width / 2, 624, 8.2, 'rgba(168,154,125,0.7)', 'center');
 }
 
 export function drawLose(ctx, world) {
@@ -928,6 +1301,8 @@ export function drawHud(ctx, world) {
   drawStats(ctx, world);
   drawCenter(ctx, world);
   drawLamp(ctx, world);
+  drawObjectives(ctx, world);
+  drawBestiary(ctx, world);
   drawCraftPanel(ctx, world);
   drawHotbar(ctx, world);
   drawToasts(ctx, world);

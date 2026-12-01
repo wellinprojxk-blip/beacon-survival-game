@@ -74,7 +74,9 @@ function updateVitals(world, dt) {
   let warmthDelta = 0;
   if (night) warmthDelta -= STATS.warmthNightDrain;
   if (dusk) warmthDelta -= STATS.warmthNightDrain * 0.45;
-  warmthDelta -= STATS.warmthRainDrain * rain * (night ? 1.15 : 0.7);
+  // The storm cloak is the one craft that changes the weather itself: wet air costs half the warmth.
+  warmthDelta -= STATS.warmthRainDrain * rain * (night ? 1.15 : 0.7) * (world.tools.cloak ? 0.5 : 1);
+  if (world.tools.cloak && night) warmthDelta += 0.25;
   if (nearHeat) warmthDelta += 7.5;
   if (inBeam) warmthDelta += 2.6;
   if (lantern) warmthDelta += 0.5;

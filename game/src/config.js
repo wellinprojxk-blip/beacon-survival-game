@@ -196,6 +196,35 @@ export const ITEMS = [
     blurb: 'Splits wood and stone twice as fast.',
     icon: 'axe',
   },
+  // Three late additions, made from what the island already gives you. They apply the moment they
+  // are crafted, so they never ask for a new key: oil and brew refill, the cloak is worn for good.
+  {
+    id: 'lampoil',
+    key: null,
+    name: 'Lamp Oil',
+    kind: 'instant',
+    cost: { fish: 1, wood: 1 },
+    blurb: 'Rendered fat and resin. Pours 30 fuel into the lamp at once.',
+    icon: 'lampoil',
+  },
+  {
+    id: 'brew',
+    key: null,
+    name: 'Warm Brew',
+    kind: 'instant',
+    cost: { berries: 2 },
+    blurb: 'Brewed at the fire. Restores 24 warmth immediately.',
+    icon: 'brew',
+  },
+  {
+    id: 'cloak',
+    key: null,
+    name: 'Storm Cloak',
+    kind: 'tool',
+    cost: { fiber: 3, stone: 1 },
+    blurb: 'Oiled fibre over a stone clasp. Rain drains half the warmth it did.',
+    icon: 'cloak',
+  },
 ];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
