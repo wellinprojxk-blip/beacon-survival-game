@@ -48,11 +48,27 @@ function sky(ctx, world) {
   ctx.fillRect(0, 0, VIEW.width, HORIZON_Y + 30);
 
   if (dark > 0.25) {
+    const t = world.time.elapsed;
     for (const star of world.sky.stars) {
-      const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(world.time.elapsed * 1.7 + star.phase));
-      ctx.globalAlpha = (dark - 0.2) * twinkle;
-      ctx.fillStyle = '#dce9f5';
-      ctx.fillRect(star.x, star.y, star.r, star.r);
+      // Each star owns its own rhythm, so the sky shimmers instead of blinking in unison.
+      const twinkle = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(t * (1.1 + star.r * 0.6) + star.phase), 2);
+      const alpha = Math.min(1, (dark - 0.18) * 1.15) * twinkle;
+      if (alpha <= 0.015) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = star.r > 1.35 ? '#f4f8ff' : '#dfeaf7';
+      ctx.fillRect(star.x - star.r / 2, star.y - star.r / 2, star.r, star.r);
+      if (star.r > 1.28) {
+        // The brightest few get a four-point glint, so the top of the frame reads as a night sky.
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.strokeStyle = '#cfe2f5';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(star.x - star.r * 3.4, star.y);
+        ctx.lineTo(star.x + star.r * 3.4, star.y);
+        ctx.moveTo(star.x, star.y - star.r * 3.2);
+        ctx.lineTo(star.x, star.y + star.r * 3.2);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
     if (!world.hideMoon) moon(ctx, dark);
@@ -60,17 +76,7 @@ function sky(ctx, world) {
     moon(ctx, dark);
   }
 
-  for (const cloud of world.sky.clouds) {
-    ctx.save();
-    ctx.globalAlpha = cloud.alpha * (0.5 + dark * 0.7);
-    ctx.fillStyle = dark > 0.5 ? '#40526b' : '#e8e2d2';
-    ctx.beginPath();
-    ctx.ellipse(cloud.x, cloud.y, 58 * cloud.scale, 12 * cloud.scale, 0, 0, TAU);
-    ctx.ellipse(cloud.x - 30 * cloud.scale, cloud.y + 4, 32 * cloud.scale, 9 * cloud.scale, 0, 0, TAU);
-    ctx.ellipse(cloud.x + 36 * cloud.scale, cloud.y + 3, 36 * cloud.scale, 8 * cloud.scale, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
+  for (const cloud of world.sky.clouds) cloudPuff(ctx, cloud, dark);
 
   if (!isNight(world) && world.weather.rain < 0.5) {
     for (const gull of world.sky.gulls) {
@@ -131,6 +137,31 @@ function moon(ctx, dark) {
   ctx.restore();
 }
 
+/** Soft, wide sea clouds: overlapping radial puffs with a shaded belly, drifting with the clock. */
+function cloudPuff(ctx, cloud, dark) {
+  const light = dark > 0.5 ? '#4d6180' : '#f2ecdb';
+  const shade = dark > 0.5 ? '#2f4059' : '#d7cfba';
+  ctx.save();
+  ctx.translate(cloud.x, cloud.y);
+  ctx.scale(1, 0.36);
+  ctx.globalAlpha = cloud.alpha * (0.65 + dark * 0.55);
+  const gradient = ctx.createRadialGradient(-10, -6, 12, -10, -6, 82);
+  gradient.addColorStop(0, light);
+  gradient.addColorStop(0.6, light);
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.ellipse(-12, -4, 66, 34, 0, 0, TAU);
+  ctx.ellipse(30, 4, 46, 26, 0, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = cloud.alpha * (0.3 + dark * 0.3);
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.ellipse(6, 16, 62, 16, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 function sea(ctx, world) {
   const dark = darknessOf(world);
   const gradient = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW.height);
@@ -140,9 +171,10 @@ function sea(ctx, world) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, HORIZON_Y, VIEW.width, VIEW.height - HORIZON_Y);
 
-  const shimmer = 0.16 + 0.2 * (1 - dark);
+  const shimmer = 0.2 + 0.24 * (1 - dark);
   for (const sparkle of world.seaSparkles) {
-    const alpha = shimmer * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(sparkle.phase)));
+    const wave = 0.5 + 0.5 * Math.sin(sparkle.phase);
+    const alpha = shimmer * (0.3 + 0.7 * wave);
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = '#cfe8ea';
     ctx.lineWidth = 1.2;
@@ -150,6 +182,16 @@ function sea(ctx, world) {
     ctx.moveTo(sparkle.x, sparkle.y);
     ctx.lineTo(sparkle.x + 8 * sparkle.scale, sparkle.y);
     ctx.stroke();
+    if (wave > 0.86 && sparkle.scale > 0.8) {
+      // Every so often a wavelet catches the moon and throws a small cross of light.
+      ctx.globalAlpha = alpha * 1.4;
+      ctx.strokeStyle = '#eaf7fa';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sparkle.x + 3, sparkle.y - 2.4);
+      ctx.lineTo(sparkle.x + 3, sparkle.y + 2.4);
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -207,24 +249,29 @@ function sea(ctx, world) {
   ctx.restore();
 
   seaProps(ctx, world);
-  moonMirror(ctx, world);
+  // By day the moon's road is painted straight onto the water; at night the dark wash would swallow
+  // it, so it is redrawn additively in the light pass instead.
+  if (darknessOf(world) < 0.2) moonMirror(ctx, world);
 }
 
 /** A broken silver path under the moon: drawn before the island so the coast clips it. */
 function moonMirror(ctx, world) {
   const time = world.time.elapsed;
   const dark = darknessOf(world);
-  const strength = 0.05 + 0.13 * (1 - dark);
+  const strength = 0.3 + 0.1 * (1 - dark);
   ctx.save();
-  for (let i = 0; i < 16; i += 1) {
-    const y = HORIZON_Y + 22 + i * 30;
-    const width = 10 + i * 5.5;
-    const drift = Math.sin(time * 0.7 + i * 0.9) * 6;
-    ctx.globalAlpha = strength * (1 - i / 18) * (0.6 + 0.4 * Math.sin(time * 1.4 + i));
-    ctx.fillStyle = '#dfeaf4';
-    ctx.beginPath();
-    ctx.ellipse(MOON.x + drift, y, width, 2.2, 0, 0, TAU);
-    ctx.fill();
+  // A road of broken silver dashes, scattered just enough that it reads as glitter on water.
+  for (let i = 0; i < 90; i += 1) {
+    const r1 = Math.abs(Math.sin(i * 7.913 + 2.4));
+    const r2 = Math.abs(Math.sin(i * 3.331 + 9.1));
+    const r3 = Math.abs(Math.sin(i * 11.77 + 4.2));
+    const y = HORIZON_Y + 24 + r1 * (VIEW.height - HORIZON_Y - 60);
+    const width = 5 + (y - HORIZON_Y) * 0.11 * (0.4 + r2);
+    const x = MOON.x + (r2 * 2 - 1) * width * 1.5 + Math.sin(time * 0.8 + i * 1.3) * 3;
+    const beat = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.6 + i * 0.9));
+    ctx.globalAlpha = strength * beat * (0.4 + r3 * 0.6);
+    ctx.fillStyle = i % 5 === 0 ? '#f6fcff' : '#dfeefc';
+    ctx.fillRect(x - (4 + r3 * 12) / 2, y, 4 + r3 * 12, 1 + r2 * 1.4);
   }
   ctx.restore();
 }
@@ -712,8 +759,26 @@ function campfire(ctx, fire, time) {
   ctx.lineTo(11, 4);
   ctx.stroke();
   if (fire.lit && fire.fuel > 0) {
+    // Smoke first, so the flame tongues sit in front of it.
+    for (let i = 0; i < 3; i += 1) {
+      const cycle = (time * 0.32 + i / 3 + fire.phase * 0.16) % 1;
+      ctx.globalAlpha = (1 - cycle) * 0.15;
+      ctx.fillStyle = '#8f959c';
+      ctx.beginPath();
+      ctx.ellipse(Math.sin(cycle * 4 + fire.phase) * 7 + cycle * 9, -18 - cycle * 50, 6 + cycle * 13, 4 + cycle * 8, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     const flicker = 1 + Math.sin(time * 9 + fire.phase) * 0.16;
     const height = (fire.hearth ? 30 : 26) * flicker;
+    // A wide low wash of heat under the tongues.
+    const heat = ctx.createRadialGradient(0, -4, 2, 0, -4, 26 * flicker);
+    heat.addColorStop(0, 'rgba(255, 190, 90, 0.35)');
+    heat.addColorStop(1, 'rgba(255, 140, 50, 0)');
+    ctx.fillStyle = heat;
+    ctx.beginPath();
+    ctx.arc(0, -4, 26 * flicker, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = 'rgba(255, 122, 45, 0.9)';
     ctx.beginPath();
     ctx.moveTo(0, -height);
@@ -1138,6 +1203,8 @@ function keeper(ctx, world) {
   const aim = Math.abs(Math.cos(facing)) > 0.2 ? Math.sign(Math.cos(facing)) : 1;
   ctx.save();
   ctx.translate(player.x, player.y);
+  // A touch larger than the creatures so the keeper's hat always reads at the centre of the action.
+  ctx.scale(1.14, 1.14);
   ctx.fillStyle = 'rgba(4, 8, 12, 0.34)';
   ctx.beginPath();
   ctx.ellipse(2, 16, 16, 5, 0, 0, TAU);
@@ -1159,8 +1226,8 @@ function keeper(ctx, world) {
   ctx.ellipse(5 - walk * 4, 16, 4, 2.4, 0, 0, TAU);
   ctx.fill();
 
-  // Long keeper's coat.
-  ctx.fillStyle = '#2f4a48';
+  // Long keeper's coat, edged dark so it separates from its own lantern glow.
+  ctx.fillStyle = '#2f6157';
   ctx.beginPath();
   ctx.moveTo(-10, -14);
   ctx.quadraticCurveTo(-13, 5, -8, 8);
@@ -1168,7 +1235,10 @@ function keeper(ctx, world) {
   ctx.quadraticCurveTo(13, 5, 10, -14);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#3d5c56';
+  ctx.strokeStyle = 'rgba(8, 16, 18, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#4f8d7c';
   ctx.beginPath();
   ctx.moveTo(-10, -14);
   ctx.quadraticCurveTo(-4, -8, 0, -8);
@@ -1196,8 +1266,8 @@ function keeper(ctx, world) {
   ctx.quadraticCurveTo(7, -9, 3, -13);
   ctx.fill();
 
-  // Head and keeper's hat.
-  ctx.fillStyle = '#e2c6a4';
+  // Head under a broad keeper's hat; the brim and crown are what read from across the island.
+  ctx.fillStyle = '#f0d3ad';
   ctx.beginPath();
   ctx.arc(0, -21, 7, 0, TAU);
   ctx.fill();
@@ -1205,25 +1275,72 @@ function keeper(ctx, world) {
   ctx.beginPath();
   ctx.arc(aim * 2, -21, 5.4, 0.2, Math.PI - 0.2);
   ctx.fill();
-  ctx.fillStyle = '#2f3b38';
+  ctx.fillStyle = '#232d2b';
   ctx.beginPath();
-  ctx.ellipse(0, -27, 13, 3.6, 0, 0, TAU);
+  ctx.ellipse(0, -26.5, 15.5, 4.6, 0, 0, TAU);
   ctx.fill();
+  ctx.fillStyle = '#3b544d';
   ctx.beginPath();
-  ctx.ellipse(0, -31, 7, 6, 0, 0, TAU);
+  ctx.ellipse(0, -32, 8, 7, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(150, 196, 176, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(-2.2, -33.6, 4.4, 3.4, -0.3, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(10, 18, 20, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, -26.5, 15.5, 4.6, 0, 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(120, 140, 128, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(-2.6, -34, 4.6, 3.2, -0.3, 0, TAU);
   ctx.fill();
   ctx.fillStyle = '#c98a3e';
-  ctx.fillRect(-7, -31, 14, 1.8);
-
-  // Lantern hand light.
-  if (world.tools.lantern) {
-    ctx.fillStyle = 'rgba(255, 205, 110, 0.9)';
+  ctx.fillRect(-8, -31, 16, 2);
+  ctx.strokeStyle = 'rgba(200, 222, 214, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, -26.5, 14.5, 4, 0, Math.PI * 1.02, Math.PI * 1.72);
+  ctx.stroke();
+  // Warm rim from his own light: the coat edge and brim stay legible against the glow.
+  if (darknessOf(world) > 0.2) {
+    ctx.strokeStyle = `rgba(255, 216, 152, ${0.4 * darknessOf(world)})`;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(-13, -4, 3.4, 0, TAU);
+    ctx.moveTo(-9.6, -14);
+    ctx.quadraticCurveTo(-12.8, 5, -8, 8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -26.5, 15.2, 4.4, 0, Math.PI * 0.04, Math.PI * 0.96);
+    ctx.stroke();
+  }
+
+  // Lantern hand light, swinging on its wire.
+  if (world.tools.lantern) {
+    ctx.save();
+    const sway = Math.sin(world.time.elapsed * 2.4) * 0.7;
+    ctx.translate(-13 + sway, -3);
+    const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 30);
+    halo.addColorStop(0, 'rgba(255, 218, 138, 0.55)');
+    halo.addColorStop(0.45, 'rgba(255, 196, 110, 0.18)');
+    halo.addColorStop(1, 'rgba(255, 186, 96, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = '#5a6470';
+    ctx.strokeStyle = '#8a939c';
     ctx.lineWidth = 1;
-    ctx.strokeRect(-16, -8, 6, 8);
+    ctx.beginPath();
+    ctx.arc(0, -7, 3.4, Math.PI, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#5a6470';
+    ctx.strokeRect(-4, -6, 8, 11);
+    ctx.fillStyle = 'rgba(255, 222, 150, 0.95)';
+    ctx.fillRect(-2.6, -4.4, 5.2, 7.6);
+    ctx.fillStyle = '#fff6d8';
+    ctx.fillRect(-1, -3, 2, 4);
+    ctx.restore();
   }
 
   // Spear, thrusting on a swing.
@@ -1301,8 +1418,12 @@ function fishingBobber(ctx, world) {
   ctx.restore();
 }
 
-function particles(ctx, world) {
+// Chips tumble, leaves flutter, embers glow and sparks throw points. `glowOnly` draws the additive
+// half of the list after the dark wash, so firelight actually punches through the night.
+function particles(ctx, world, glowOnly = false) {
   for (const particle of world.particles) {
+    const isGlow = particle.kind === 'ember' || particle.kind === 'sparkle';
+    if (isGlow !== glowOnly) continue;
     const alpha = Math.max(0, Math.min(1, particle.life / (particle.max || 1)));
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -1314,9 +1435,61 @@ function particles(ctx, world) {
       ctx.stroke();
     } else if (particle.kind === 'ember') {
       ctx.globalCompositeOperation = 'lighter';
+      const glow = ctx.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, particle.size * 2.8);
+      glow.addColorStop(0, particle.color);
+      glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size * 2.8, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.45;
+      ctx.strokeStyle = particle.color;
+      ctx.lineWidth = particle.size * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(particle.x, particle.y);
+      ctx.lineTo(particle.x - particle.vx * 0.035, particle.y - particle.vy * 0.035);
+      ctx.stroke();
+      ctx.fillStyle = '#fff3cc';
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size * 0.55, 0, TAU);
+      ctx.fill();
+    } else if (particle.kind === 'sparkle') {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.rot ?? 0);
+      ctx.fillStyle = particle.color;
+      const r = particle.size * (0.6 + alpha * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 2.4);
+      ctx.lineTo(r * 0.42, 0);
+      ctx.lineTo(0, r * 2.4);
+      ctx.lineTo(-r * 0.42, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (particle.kind === 'chip') {
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.rot ?? 0);
+      ctx.fillStyle = particle.color;
+      ctx.fillRect(-particle.size, -particle.size * 0.45, particle.size * 2, particle.size * 0.9);
+    } else if (particle.kind === 'leaf') {
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.rot ?? 0);
       ctx.fillStyle = particle.color;
       ctx.beginPath();
-      ctx.arc(particle.x, particle.y, particle.size, 0, TAU);
+      ctx.ellipse(0, 0, particle.size * 1.6, particle.size * 0.7, 0, 0, TAU);
+      ctx.fill();
+    } else if (particle.kind === 'ripple') {
+      ctx.strokeStyle = particle.color;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.beginPath();
+      ctx.ellipse(particle.x, particle.y, particle.size, particle.size * 0.38, 0, 0, TAU);
+      ctx.stroke();
+    } else if (particle.kind === 'dust') {
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.fillStyle = particle.color;
+      ctx.beginPath();
+      ctx.ellipse(particle.x, particle.y, particle.size * 1.6, particle.size * 0.8, 0, 0, TAU);
       ctx.fill();
     } else if (particle.kind === 'splash') {
       ctx.strokeStyle = particle.color;
@@ -1342,6 +1515,19 @@ function lightPass(ctx, world) {
   ctx.fillStyle = `rgba(4, 8, 22, ${dark * 0.72})`;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
+  // A little more shadow directly beneath the keeper, so coat and hat keep their edges against the
+  // light he carries.
+  {
+    const p = world.player;
+    const pool = ctx.createRadialGradient(p.x, p.y + 6, 4, p.x, p.y + 6, 46);
+    pool.addColorStop(0, 'rgba(2, 8, 18, 0.36)');
+    pool.addColorStop(1, 'rgba(2, 8, 18, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 6, 46, 0, TAU);
+    ctx.fill();
+  }
+
   ctx.globalCompositeOperation = 'lighter';
   if (isBeamOn(world)) {
     const power = beamPower(world) * (0.7 + 0.3 * dark);
@@ -1351,60 +1537,68 @@ function lightPass(ctx, world) {
     ctx.translate(originX, originY);
     ctx.rotate(world.beam.angle);
     const reach = STATS.beamRadius;
-    const core = ctx.createRadialGradient(0, 0, 10, 0, 0, reach);
-    core.addColorStop(0, `rgba(255, 238, 190, ${0.5 * power})`);
-    core.addColorStop(0.25, `rgba(255, 220, 150, ${0.19 * power})`);
-    core.addColorStop(0.7, `rgba(255, 205, 120, ${0.07 * power})`);
-    core.addColorStop(1, 'rgba(255, 200, 120, 0)');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, reach, -STATS.beamHalfAngle, STATS.beamHalfAngle);
-    ctx.closePath();
-    ctx.fill();
-    const halo = ctx.createRadialGradient(0, 0, 5, 0, 0, reach * 0.9);
-    halo.addColorStop(0, `rgba(255, 230, 170, ${0.16 * power})`);
-    halo.addColorStop(1, 'rgba(255, 220, 150, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, reach * 0.9, -STATS.beamHalfAngle * 2.1, STATS.beamHalfAngle * 2.1);
-    ctx.closePath();
-    ctx.fill();
+    // Four nested cones: a wide haze, the body of the beam, its hot core and a narrow inner shaft.
+    // Layering them is what makes the cone read as air full of light rather than a flat triangle.
+    const veils = [
+      { half: STATS.beamHalfAngle * 2.1, radius: reach * 0.86, inner: 0.05, outer: 0.018 },
+      { half: STATS.beamHalfAngle, radius: reach, inner: 0.26, outer: 0.05 },
+    ];
+    for (const veil of veils) {
+      const gradient = ctx.createRadialGradient(0, 0, 8, 0, 0, veil.radius);
+      gradient.addColorStop(0, `rgba(255, 242, 200, ${veil.inner * power})`);
+      gradient.addColorStop(0.16, `rgba(255, 228, 162, ${(veil.inner * 0.72 + veil.outer) * power})`);
+      gradient.addColorStop(0.66, `rgba(255, 208, 128, ${veil.outer * power})`);
+      gradient.addColorStop(1, 'rgba(255, 200, 120, 0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, veil.radius, -veil.half, veil.half);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Both edges of the cone catch the light: the cheapest cue that the beam is a volume.
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(side * STATS.beamHalfAngle);
+      const edge = ctx.createLinearGradient(0, 0, reach, 0);
+      edge.addColorStop(0, `rgba(255, 246, 214, ${0.42 * power})`);
+      edge.addColorStop(0.4, `rgba(255, 228, 165, ${0.13 * power})`);
+      edge.addColorStop(1, 'rgba(255, 220, 150, 0)');
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(reach * 0.97, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Dust motes drifting inside the cone, so the beam has air in it.
     const t = world.time.elapsed;
-    for (let i = 0; i < 46; i += 1) {
+    for (let i = 0; i < 76; i += 1) {
       const seed = i * 2.39996;
-      const spread = Math.sin(seed * 3.7 + t * 0.24) * STATS.beamHalfAngle * 0.92;
-      const along = (seed * 37 + t * (10 + (i % 7) * 3)) % reach;
-      const x = Math.cos(spread) * along;
-      const y = Math.sin(spread) * along;
+      const spread = Math.sin(seed * 3.7 + t * 0.28) * STATS.beamHalfAngle * 0.9;
+      const along = (seed * 41 + t * (9 + (i % 7) * 4.5)) % reach;
+      const sway = Math.sin(t * 0.9 + seed * 2.2) * 6;
+      const x = Math.cos(spread) * (along + sway);
+      const y = Math.sin(spread) * (along + sway);
       const fade = 1 - along / reach;
-      ctx.globalAlpha = power * fade * (0.25 + 0.3 * (0.5 + 0.5 * Math.sin(t * 2 + i)));
-      ctx.fillStyle = i % 5 === 0 ? '#fff6d8' : '#ffe3a8';
+      ctx.globalAlpha = power * fade * (0.2 + 0.42 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.7)));
+      ctx.fillStyle = i % 6 === 0 ? '#fffbe8' : i % 3 === 0 ? '#ffe9b0' : '#ffdf9f';
       ctx.beginPath();
-      ctx.arc(x, y, 1 + (i % 3) * 0.5, 0, TAU);
+      ctx.arc(x, y, 0.9 + (i % 4) * 0.45, 0, TAU);
       ctx.fill();
+      if (i % 9 === 0) {
+        ctx.globalAlpha *= 0.55;
+        ctx.fillRect(x - 3.2, y - 0.4, 6.4, 0.9);
+      }
     }
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // The beam on the water: broken shards of light strung along the pointing angle.
-    for (let i = 0; i < 22; i += 1) {
-      const d = 60 + i * 28;
-      const wobble = Math.sin(world.time.elapsed * 1.6 + i * 0.8) * 5;
-      const px = originX + Math.cos(world.beam.angle) * d - Math.sin(world.beam.angle) * wobble;
-      const py = originY + Math.sin(world.beam.angle) * d + Math.cos(world.beam.angle) * wobble;
-      if (islandNorm(px, py) < 1.02 || py < HORIZON_Y + 6) continue;
-      const fade = beamPower(world) * (1 - i / 24);
-      ctx.globalAlpha = 0.08 + fade * 0.3;
-      ctx.fillStyle = '#ffe6ae';
-      ctx.beginPath();
-      ctx.ellipse(px, py, 12 - i * 0.25, 2.2, world.beam.angle, 0, TAU);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    // Where the beam meets the sea, the light lies down on the water as a broken, breathing path.
+    beamReflection(ctx, world);
+
 
     // Lens flare at the lamp: the one point the light actually comes from.
     const flare = beamPower(world) * (0.7 + 0.3 * Math.sin(world.time.elapsed * 3.1));
@@ -1425,14 +1619,31 @@ function lightPass(ctx, world) {
       ctx.lineTo(originX, originY + len * 0.62);
       ctx.stroke();
     }
-    const flareCore = ctx.createRadialGradient(originX, originY, 0, originX, originY, 16);
-    flareCore.addColorStop(0, `rgba(255, 255, 240, ${0.85 * flare})`);
-    flareCore.addColorStop(0.4, `rgba(255, 232, 170, ${0.35 * flare})`);
+    const flareCore = ctx.createRadialGradient(originX, originY, 0, originX, originY, 22);
+    flareCore.addColorStop(0, `rgba(255, 255, 246, ${0.95 * flare})`);
+    flareCore.addColorStop(0.28, `rgba(255, 240, 190, ${0.5 * flare})`);
+    flareCore.addColorStop(0.62, `rgba(255, 224, 155, ${0.16 * flare})`);
     flareCore.addColorStop(1, 'rgba(255, 220, 150, 0)');
     ctx.fillStyle = flareCore;
     ctx.beginPath();
-    ctx.arc(originX, originY, 16, 0, TAU);
+    ctx.arc(originX, originY, 22, 0, TAU);
     ctx.fill();
+    // A thin anamorphic streak and two faint ghosts trailing away from the lamp: a real lens, not a dot.
+    const streak = ctx.createLinearGradient(originX - 120, originY, originX + 120, originY);
+    streak.addColorStop(0, 'rgba(190, 225, 255, 0)');
+    streak.addColorStop(0.5, `rgba(212, 234, 255, ${0.32 * flare})`);
+    streak.addColorStop(1, 'rgba(190, 225, 255, 0)');
+    ctx.fillStyle = streak;
+    ctx.fillRect(originX - 120, originY - 0.8, 240, 1.6);
+    for (const [offset, radius, tint] of [[-44, 4.2, '255, 198, 120'], [-72, 7, '170, 210, 255'], [-104, 3, '160, 200, 255']]) {
+      const ghost = ctx.createRadialGradient(originX + offset, originY + 9, 0, originX + offset, originY + 9, radius * 2.4);
+      ghost.addColorStop(0, `rgba(${tint}, ${0.2 * flare})`);
+      ghost.addColorStop(1, `rgba(${tint}, 0)`);
+      ctx.fillStyle = ghost;
+      ctx.beginPath();
+      ctx.arc(originX + offset, originY + 9, radius * 2.4, 0, TAU);
+      ctx.fill();
+    }
     ctx.globalCompositeOperation = 'source-over';
 
     const lamp = ctx.createRadialGradient(originX, originY, 0, originX, originY, 90);
@@ -1443,6 +1654,9 @@ function lightPass(ctx, world) {
     ctx.arc(originX, originY, 90, 0, TAU);
     ctx.fill();
   }
+
+  // The moon's road, redrawn additively so the dark wash cannot swallow it.
+  moonMirror(ctx, world);
 
   for (const fire of litFires(world)) {
     if (fire.fuel <= 0) continue;
@@ -1482,25 +1696,43 @@ function lightPass(ctx, world) {
   if (world.tools.lantern) {
     const player = world.player;
     const radius = playerLightRadius(world);
-    const glow = ctx.createRadialGradient(player.x, player.y - 6, 2, player.x, player.y - 6, radius);
-    glow.addColorStop(0, 'rgba(255, 220, 150, 0.36)');
+    // A ring, not a disk: the centre stays clear so the keeper's silhouette is never washed out by
+    // the light he is carrying.
+    // Centred on the lantern hand rather than the body: the keeper stands inside his own light.
+    const lightX = player.x - 15;
+    const lightY = player.y - 4;
+    const glow = ctx.createRadialGradient(lightX, lightY, 8, lightX, lightY, radius);
+    glow.addColorStop(0, 'rgba(255, 224, 156, 0.05)');
+    glow.addColorStop(0.3, 'rgba(255, 220, 150, 0.2)');
+    glow.addColorStop(0.64, 'rgba(255, 205, 132, 0.1)');
     glow.addColorStop(1, 'rgba(255, 190, 110, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(player.x, player.y - 6, radius, 0, TAU);
+    ctx.arc(lightX, lightY, radius, 0, TAU);
     ctx.fill();
   } else {
-    // Without the lantern the keeper still gets a faint rim of moonlight, so he never vanishes
-    // into the dark wash even when he is well away from a fire.
+    // Without the lantern the keeper still gets a cool rim of moonlight and a small warm core, so
+    // his hat and coat never dissolve into the dark wash.
     const player = world.player;
-    const radius = 42;
-    const rim = ctx.createRadialGradient(player.x, player.y - 10, 4, player.x, player.y - 10, radius);
-    rim.addColorStop(0, `rgba(168, 205, 235, ${0.13 * dark})`);
+    const radius = 56;
+    const rim = ctx.createRadialGradient(player.x, player.y - 12, 3, player.x, player.y - 12, radius);
+    rim.addColorStop(0, `rgba(255, 214, 150, ${0.14 * dark})`);
+    rim.addColorStop(0.35, `rgba(206, 220, 228, ${0.1 * dark})`);
+    rim.addColorStop(0.72, `rgba(160, 196, 226, ${0.05 * dark})`);
     rim.addColorStop(1, 'rgba(150, 190, 225, 0)');
     ctx.fillStyle = rim;
     ctx.beginPath();
-    ctx.arc(player.x, player.y - 10, radius, 0, TAU);
+    ctx.arc(player.x, player.y - 12, radius, 0, TAU);
     ctx.fill();
+  }
+
+  // The keeper is repainted faintly over all that light, so his hat and coat keep their colour
+  // instead of dissolving into the glow he carries.
+  if (dark > 0.3) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.55;
+    keeper(ctx, world);
+    ctx.globalAlpha = 1;
   }
 
   for (const firefly of world.fireflies) {
@@ -1516,43 +1748,223 @@ function lightPass(ctx, world) {
   ctx.restore();
 }
 
-function weather(ctx, world) {
-  const { rain, fog } = world.weather;
-  const time = world.time.elapsed;
-  if (fog > 0.02) {
-    ctx.save();
-    for (const bank of world.fogBanks) {
-      const x = bank.x + Math.sin(time * 0.2 + bank.phase) * 30;
-      const gradient = ctx.createRadialGradient(x, bank.y, 10, x, bank.y, 170 * bank.scale);
-      gradient.addColorStop(0, `rgba(170, 198, 210, ${fog * 0.13})`);
-      gradient.addColorStop(1, 'rgba(170, 198, 210, 0)');
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.ellipse(x, bank.y, 200 * bank.scale, 70 * bank.scale, 0, 0, TAU);
-      ctx.fill();
+/** Warm light lying on the water: the beam's own road, spilling at the shoreline and breaking apart. */
+function beamReflection(ctx, world) {
+  if (!isBeamOn(world)) return;
+  const angle = world.beam.angle;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const ox = LIGHTHOUSE.beamX;
+  const oy = LIGHTHOUSE.beamY;
+  let entry = -1;
+  for (let d = 40; d <= 900; d += 6) {
+    const x = ox + cos * d;
+    const y = oy + sin * d;
+    if (islandNorm(x, y) > 1.02 && y > HORIZON_Y + 4) {
+      entry = d;
+      break;
     }
+  }
+  if (entry < 0) return;
+  const time = world.time.elapsed;
+  const power = beamPower(world) * (0.65 + 0.35 * darknessOf(world));
+  const sx = ox + cos * entry;
+  const sy = oy + sin * entry;
+  ctx.save();
+  const spill = ctx.createRadialGradient(sx, sy, 4, sx, sy, 170);
+  spill.addColorStop(0, `rgba(255, 238, 186, ${0.45 * power})`);
+  spill.addColorStop(0.4, `rgba(255, 222, 150, ${0.2 * power})`);
+  spill.addColorStop(1, 'rgba(255, 215, 140, 0)');
+  ctx.fillStyle = spill;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 170, 0, TAU);
+  ctx.fill();
+
+  // The reflection is a wedge of wavelets: tight near the shore, wider and fainter out at sea.
+  // A soft haze under the glints, so the path is a field of light on water, not a row of stones.
+  for (let i = 0; i < 11; i += 1) {
+    const d = entry + 12 + i * 28;
+    const x = ox + cos * d;
+    const y = oy + sin * d;
+    if (y > VIEW.height + 30) break;
+    const radius = 44 + i * 8;
+    const haze = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    haze.addColorStop(0, `rgba(255, 216, 146, ${0.085 * power * (1 - i / 13)})`);
+    haze.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    ctx.fillStyle = haze;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+  }
+  // Broken glitter in a widening wedge: the light does not lie in stripes, it catches wave crests.
+  for (let i = 0; i < 160; i += 1) {
+    const r1 = Math.abs(Math.sin(i * 12.9898 + 78.233));
+    const r2 = Math.abs(Math.sin(i * 39.346 + 11.135));
+    const r3 = Math.abs(Math.sin(i * 7.421 + 3.77));
+    const reachT = r1;
+    const d = entry + 6 + reachT * 330;
+    const halfWidth = 8 + reachT * 62;
+    const offset = (r2 * 2 - 1) * halfWidth;
+    const x = ox + cos * d - sin * (offset + Math.sin(time * 1.6 + i) * 3);
+    const y = oy + sin * d + cos * (offset + Math.sin(time * 1.6 + i) * 3);
+    if (y < HORIZON_Y + 6 || y > VIEW.height - 4) continue;
+    const fade = 1 - reachT;
+    const flicker = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 3 + i * 1.9));
+    const length = 3 + r3 * 17;
+    ctx.globalAlpha = power * fade * flicker * 0.9;
+    ctx.fillStyle = i % 7 === 0 ? '#fffdf0' : '#ffe0a0';
+    ctx.fillRect(x - length / 2, y, length, 1 + r3 * 1.3);
+    if (i % 23 === 0) {
+      ctx.globalAlpha = power * fade * flicker;
+      ctx.fillRect(x - 0.7, y - 2, 1.4, 5);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/** Slow banks of sea fog, drifting across the island. The veil grows heavier as the dark does. */
+function fogLayer(ctx, world, strength) {
+  const fog = world.weather.fog;
+  if (fog <= 0.02) return;
+  const time = world.time.elapsed;
+  ctx.save();
+  for (const bank of world.fogBanks) {
+    const x = bank.x + Math.sin(time * 0.2 + bank.phase) * 34;
+    const y = bank.y + Math.sin(time * 0.14 + bank.phase * 1.7) * 12;
+    const rx = 230 * bank.scale;
+    const ry = 70 * bank.scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, ry / rx);
+    const gradient = ctx.createRadialGradient(0, 0, 8, 0, 0, rx);
+    gradient.addColorStop(0, `rgba(178, 202, 214, ${fog * 0.22 * strength})`);
+    gradient.addColorStop(0.5, `rgba(172, 198, 212, ${fog * 0.11 * strength})`);
+    gradient.addColorStop(1, 'rgba(170, 198, 212, 0)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, TAU);
+    ctx.fill();
     ctx.restore();
   }
-  if (rain > 0.02) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(170, 210, 225, 0.6)';
-    ctx.lineWidth = 1.1;
+  ctx.restore();
+}
+
+/** Two layers of rain plus impact rings, so a storm looks like weather and not a filter. */
+function rainLayer(ctx, world) {
+  const rain = world.weather.rain;
+  if (rain <= 0.02) return;
+  const time = world.time.elapsed;
+  ctx.save();
+  ctx.lineCap = 'round';
+  const slant = 0.24 + Math.sin(time * 0.6) * 0.04;
+  // Two batched paths instead of eight hundred strokes: same rain, a fraction of the draw calls.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const path = new Path2D();
     for (const drop of world.raindrops) {
-      ctx.globalAlpha = drop.alpha * rain;
+      if (pass === 1 && drop.alpha < 0.28) continue;
+      path.moveTo(drop.x, drop.y);
+      path.lineTo(drop.x - drop.length * slant, drop.y + drop.length);
+    }
+    ctx.globalAlpha = Math.min(1, rain * (pass === 0 ? 0.42 : 0.68));
+    ctx.strokeStyle = pass === 0 ? 'rgba(150, 190, 210, 0.5)' : 'rgba(202, 230, 242, 0.78)';
+    ctx.lineWidth = pass === 0 ? 1.1 : 1.5;
+    ctx.stroke(path);
+  }
+  if (rain > 0.12) {
+    const rings = new Path2D();
+    for (const splash of world.rainSplashes) {
+      const cycle = (time * splash.speed + splash.phase) % 1;
+      if ((1 - cycle) * rain < 0.15) continue;
+      const rx = 2 + cycle * 10 * splash.scale;
+      // moveTo first: without it each ring is joined to the last by a stray line across the island.
+      rings.moveTo(splash.x + rx, splash.y);
+      rings.ellipse(splash.x, splash.y, rx, 0.9 + cycle * 3.6 * splash.scale, 0, 0, TAU);
+    }
+    ctx.globalAlpha = Math.min(0.26, rain * 0.18);
+    ctx.strokeStyle = '#cfe6ee';
+    ctx.lineWidth = 0.9;
+    ctx.stroke(rings);
+  }
+  ctx.restore();
+}
+
+/** A distant strike over the water: cloud bloom, a forked bolt, then the flash that lights the sea. */
+function lightning(ctx, world) {
+  const bolt = world.weather.bolt;
+  const flash = world.weather.flash;
+  if (flash <= 0.01 && !bolt) return;
+  const time = world.time.elapsed;
+  const pulse = 0.55 + 0.45 * Math.max(0, Math.sin(time * 38));
+  ctx.save();
+  if (bolt) {
+    const alpha = Math.min(1, bolt.life / bolt.max) * pulse;
+    // A distant strike low over the water: it starts beneath the HUD's sky band, forks once and
+    // fades as it falls, so it reads as weather rather than a crack in the screen.
+    const points = [];
+    for (let i = 0; i <= 8; i += 1) {
+      const t = i / 8;
+      points.push({
+        x: bolt.x + Math.sin(bolt.seed + i * 1.9) * (7 + t * 12) + Math.sin(i * 5.7 + bolt.seed) * 5,
+        y: 126 + 132 * t,
+      });
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const bloom = ctx.createRadialGradient(bolt.x, 128, 4, bolt.x, 128, 210);
+    bloom.addColorStop(0, `rgba(200, 228, 255, ${0.22 * alpha})`);
+    bloom.addColorStop(0.45, `rgba(170, 205, 255, ${0.08 * alpha})`);
+    bloom.addColorStop(1, 'rgba(170, 205, 255, 0)');
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(bolt.x, 128, 210, 0, TAU);
+    ctx.fill();
+    const channel = ctx.createLinearGradient(bolt.x, 126, bolt.x, 262);
+    channel.addColorStop(0, `rgba(246, 251, 255, ${0.9 * alpha})`);
+    channel.addColorStop(0.55, `rgba(214, 236, 255, ${0.6 * alpha})`);
+    channel.addColorStop(1, 'rgba(190, 220, 255, 0)');
+    ctx.strokeStyle = channel;
+    ctx.lineJoin = 'round';
+    for (const [width, tint, opacity] of [[5, '130, 176, 240', 0.22], [2, '200, 228, 255', 0.35]]) {
+      ctx.strokeStyle = `rgba(${tint}, ${opacity * alpha})`;
+      ctx.lineWidth = width;
       ctx.beginPath();
-      ctx.moveTo(drop.x, drop.y);
-      ctx.lineTo(drop.x - drop.length * 0.2, drop.y + drop.length);
+      ctx.moveTo(points[0].x, points[0].y);
+      for (const point of points) ctx.lineTo(point.x, point.y);
       ctx.stroke();
     }
-    ctx.restore();
+    ctx.strokeStyle = channel;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (const point of points) ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+    // One fork peeling away and dying out.
+    ctx.strokeStyle = `rgba(214, 236, 255, ${0.28 * alpha})`;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(points[4].x, points[4].y);
+    ctx.lineTo(points[4].x - 18, points[4].y + 22);
+    ctx.lineTo(points[4].x - 8, points[4].y + 44);
+    ctx.stroke();
   }
-  if (world.weather.flash > 0) {
+  ctx.restore();
+  if (flash > 0.01) {
     ctx.save();
-    ctx.globalAlpha = world.weather.flash * 0.32;
-    ctx.fillStyle = '#dce8f5';
+    const wash = ctx.createLinearGradient(0, 0, 0, VIEW.height);
+    wash.addColorStop(0, `rgba(206, 226, 248, ${flash * 0.34})`);
+    wash.addColorStop(0.35, `rgba(190, 215, 240, ${flash * 0.2})`);
+    wash.addColorStop(1, `rgba(180, 205, 235, ${flash * 0.09})`);
+    ctx.fillStyle = wash;
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     ctx.restore();
   }
+}
+
+function weather(ctx, world) {
+  const dark = darknessOf(world);
+  fogLayer(ctx, world, 0.85 + dark * 0.9);
+  rainLayer(ctx, world);
+  lightning(ctx, world);
 }
 
 // Eyes catch the last of the light: drawn after the dark wash so every threat reads at a glance.
@@ -1560,38 +1972,49 @@ function nightEyes(ctx, world) {
   const dark = darknessOf(world);
   if (dark < 0.25) return;
   const glow = Math.min(1, (dark - 0.2) * 1.6);
+  const time = world.time.elapsed;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const creature of world.creatures) {
     const s = creature.scale;
     let eyes;
     let color;
+    let tilt = 0;
     if (creature.family === 'wolf') {
-      eyes = [[16 * s, -8 * s, 2.6 * s], [21 * s, -7 * s, 2.2 * s]];
-      color = [255, 78, 68];
+      eyes = [[16 * s, -8 * s, 2.9 * s], [21 * s, -7 * s, 2.4 * s]];
+      color = [255, 76, 64];
+      tilt = -0.24;
     } else if (creature.family === 'bat') {
-      eyes = [[-3 * s, -2 * s, 1.8 * s], [3 * s, -2 * s, 1.8 * s]];
-      color = [192, 123, 255];
+      eyes = [[-3 * s, -2 * s, 2 * s], [3 * s, -2 * s, 2 * s]];
+      color = [196, 126, 255];
     } else {
-      eyes = [[-3.6 * s, -5 * s, 1.6 * s], [3.6 * s, -5 * s, 1.6 * s]];
-      color = [122, 217, 255];
+      eyes = [[-3.6 * s, -5 * s, 1.8 * s], [3.6 * s, -5 * s, 1.8 * s]];
+      color = [118, 220, 255];
     }
     const bob = creature.family === 'wisp' ? Math.sin(creature.bobPhase * 0.8) * 4 : 0;
+    // A slow blink keeps them animal eyes rather than LEDs.
+    const blink = Math.max(0.1, Math.abs(Math.sin(time * 0.9 + creature.bobPhase * 0.7)));
     for (const [ex, ey, er] of eyes) {
       const x = creature.x + ex;
       const y = creature.y + bob + ey;
-      const halo = ctx.createRadialGradient(x, y, 0, x, y, er * 3.4);
-      halo.addColorStop(0, `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.55 * glow})`);
-      halo.addColorStop(0.4, `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.2 * glow})`);
-      halo.addColorStop(1, `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0)`);
-      ctx.fillStyle = halo;
+      // Two soft discs read as a halo without building a gradient per eye per creature.
+      ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.1 * glow})`;
       ctx.beginPath();
-      ctx.arc(x, y, er * 3.4, 0, TAU);
+      ctx.arc(x, y, er * 5.2, 0, TAU);
       ctx.fill();
+      ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.2 * glow})`;
+      ctx.beginPath();
+      ctx.arc(x, y, er * 2.6, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      ctx.scale(1, blink);
       ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.95 * glow})`;
       ctx.beginPath();
-      ctx.arc(x, y, er * 0.75, 0, TAU);
+      ctx.ellipse(0, 0, er * 0.62, er * 0.95, 0, 0, TAU);
       ctx.fill();
+      ctx.restore();
     }
   }
   ctx.restore();
@@ -1646,9 +2069,10 @@ export function renderWorld(ctx, world) {
   entities.sort((a, b) => a.y - b.y);
   for (const entity of entities) entity.draw();
 
-  particles(ctx, world);
+  particles(ctx, world, false);
   lightPass(ctx, world);
   weather(ctx, world);
+  particles(ctx, world, true);
   nightEyes(ctx, world);
   vignette(ctx);
   cursor(ctx, world);

@@ -27,6 +27,18 @@ function clearCreatures(world) {
   world.creatures.length = 0;
 }
 
+/** Frozen frames never run the update loop, so nudge the staged particles along once by hand. */
+function settle(world, seconds = 0.18) {
+  for (const particle of world.particles) {
+    particle.x += particle.vx * seconds;
+    particle.y += particle.vy * seconds;
+    particle.vy += particle.gravity * seconds;
+    particle.rot = (particle.rot ?? 0) + (particle.spin ?? 0) * seconds;
+    particle.life = Math.max(0.12, particle.life - seconds);
+  }
+  for (const popup of world.popups) popup.y -= 26 * seconds;
+}
+
 function nearestNode(world, kind, x, y) {
   let best = null;
   let bestDistance = Infinity;
@@ -111,13 +123,17 @@ function stageDay(world) {
   ];
   world.fishing = null;
   clearCreatures(world);
-  spawnParticles(world, target.x, target.y - 14, 8, {
+  spawnParticles(world, target.x, target.y - 14, 7, {
     color: ['#b8434f', '#d05a63', '#7a9a52'],
-    speed: 60,
+    speed: 62,
     life: 0.7,
     size: 2,
-    gravity: 80,
+    gravity: 90,
+    kind: 'chip',
   });
+  spawnParticles(world, target.x, target.y - 18, 6, { color: ['#ffe9b0', '#fff6d8'], speed: 40, life: 0.55, size: 1.8, kind: 'sparkle', gravity: -16 });
+  spawnParticles(world, world.player.x, world.player.y + 12, 3, { color: ['#b9a880', '#9b8b66'], speed: 12, life: 0.5, size: 1.6, kind: 'dust' });
+  settle(world);
   spawnFloat(world, target.x, target.y - 34, '+5', '#ffca78');
   toast(world, 'Berries +1 · the island is generous today.', '#efe3c8');
   world.banner = { title: 'DAY 2', sub: 'Gather, build, and feed the lamp before dusk.', color: '#ffca78', life: 3.1, max: 4.2 };
@@ -127,8 +143,12 @@ function stageDay(world) {
 function stageNight(world) {
   setTime(world, 3, 3, 24);
   world.time.elapsed = 214;
-  world.stormNight = false;
-  setWeather(world, 'drizzle', 0.5, 0.2);
+  // Night three is a storm night in a real run, so the cover shows what that looks like: rain, a
+  // distant strike, and the beam and fire doing all the work against it.
+  world.stormNight = true;
+  setWeather(world, 'storm', 0.9, 0.2);
+  world.weather.flash = 0.34;
+  world.weather.bolt = { x: 214, life: 1.1, max: 1.5, seed: 21 };
   world.best = 1180;
   world.score = 665;
   world.repelled = 23;
@@ -142,9 +162,8 @@ function stageNight(world) {
   world.beam.angle = 0.6;
   world.resources = { wood: 4, stone: 3, fiber: 2, berries: 1, fish: 1 };
   world.inventory = { campfire: 0, torch: 2, spear: 0, palisade: 1, bandage: 1, meal: 0 };
-  // Lantern off for this frame: the close halo would swallow the keeper's silhouette, and the
-  // cover is about the fire and the beam holding the dark back.
-  world.tools = { spear: true, lantern: false, rod: true, axe: true };
+  // The lantern is on: the cover should show the keeper carrying his own small light out into the dark.
+  world.tools = { spear: true, lantern: true, rod: true, axe: true };
   world.selected = 2;
 
   world.fires = [{ x: HEARTH.x, y: HEARTH.y, fuel: 74, lit: true, hearth: true, phase: 2.1 }];
@@ -175,7 +194,7 @@ function stageNight(world) {
   wolf.facing = Math.PI;
   wolf.showBar = 2;
   wolf.bobPhase = 0.8;
-  const wisp = spawnCreature(world, 'wisp', 712, 594, 'fog');
+  const wisp = spawnCreature(world, 'wisp', 776, 574, 'fog');
   wisp.hp = 2;
   wisp.facing = Math.PI;
   wisp.showBar = 2;
@@ -183,7 +202,7 @@ function stageNight(world) {
   spawnCreature(world, 'wolf', 930, 446, 'dire').showBar = 0;
   spawnCreature(world, 'bat', 948, 636, 'great').showBar = 0;
   // Two more pressing in further round the light, so the edge of the beam looks crowded.
-  const moreBat = spawnCreature(world, 'bat', 748, 586, 'small');
+  const moreBat = spawnCreature(world, 'bat', 742, 604, 'small');
   moreBat.hp = 2;
   moreBat.facing = Math.PI * 0.8;
   moreBat.showBar = 1.4;
@@ -194,26 +213,30 @@ function stageNight(world) {
 
   for (const fire of world.fires) {
     for (let i = 0; i < 9; i += 1) {
-      spawnParticles(world, fire.x + (i - 4) * 4, fire.y - 8, 1, {
+      spawnParticles(world, fire.x + (i - 4) * 2.6, fire.y - 10 - (i % 4) * 6, 1, {
         color: ['#ffb13b', '#ff7a2d', '#ffe6a3'],
-        speed: 22,
+        speed: 20,
         kind: 'ember',
-        life: 1.2,
-        size: 1.8,
+        life: 1.3,
+        size: 1.5,
         gravity: -26,
       });
     }
   }
-  spawnParticles(world, wisp.x, wisp.y, 8, {
+  spawnParticles(world, wisp.x, wisp.y, 10, {
     color: ['#79c7e8', '#c8f0ff'],
-    speed: 26,
+    speed: 28,
     life: 0.9,
     size: 2,
     kind: 'poof',
   });
+  spawnParticles(world, wisp.x, wisp.y, 2, { color: 'rgba(200, 240, 255, 0.9)', speed: 0, life: 0.55, size: 6, kind: 'ripple' });
+  spawnParticles(world, wisp.x, wisp.y - 6, 7, { color: ['#ffffff', '#c8f0ff'], speed: 36, life: 0.6, size: 1.7, kind: 'sparkle', gravity: -18 });
+  // Wood smoke and grit catching the firelight close to the hearth.
+  spawnParticles(world, world.fires[0].x + 12, world.fires[0].y - 22, 5, { color: ['#8f959c', '#a5a9ad'], speed: 14, life: 1.6, size: 3.2, kind: 'dust', gravity: -12 });
+  settle(world);
   spawnFloat(world, 878, 400, 'REPELLED', '#ffca78');
   spawnFloat(world, 892, 424, '+30', '#ffe9b0');
-  spawnFloat(world, 700, 590, 'COMBO ×4', '#ffd27a');
   toast(world, 'The beam catches the gloombat at the edge of the light.', '#efe3c8');
   world.banner = null;
   world.ui = { hoverCraft: -1 };

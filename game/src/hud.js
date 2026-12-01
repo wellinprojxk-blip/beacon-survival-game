@@ -690,13 +690,14 @@ export function drawEffects(ctx, world) {
     const alpha = Math.min(1, world.comboTimer / 1.2);
     ctx.save();
     ctx.globalAlpha = alpha;
-    panel(ctx, VIEW.width / 2 - 78, 110, 156, 34, 0.72);
-    ctx.font = `700 16px ${PALETTE.serif}`;
+    // The one and only combo readout: centred above the hotbar (which starts at y 626), never on it.
+    panel(ctx, VIEW.width / 2 - 84, 570, 168, 40, 0.8);
+    ctx.font = `700 17px ${PALETTE.serif}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = PALETTE.beamSoft;
-    ctx.fillText(`COMBO ×${world.combo}`, VIEW.width / 2, 127);
-    label(ctx, `${world.comboTimer.toFixed(1)}s`, VIEW.width / 2, 110 + 30, 7, PALETTE.textDim, 'center');
+    ctx.fillText(`COMBO ×${world.combo}`, VIEW.width / 2, 587);
+    label(ctx, `${world.comboTimer.toFixed(1)}s`, VIEW.width / 2, 604, 7, PALETTE.textDim, 'center');
     ctx.restore();
   }
   if (world.banner) {

@@ -208,17 +208,17 @@ export function registerRepel(world, creature, reason) {
   addScore(world, points, creature.x, creature.y - 26, `+${points}`);
   spawnFloat(world, creature.x + 16, creature.y - 44, reason === 'kill' ? 'SLAIN' : 'REPELLED', reason === 'kill' ? PALETTE.danger : PALETTE.gold);
   if (reason !== 'kill') {
-    // A soft burst where the light caught it, so a repel reads even at the edge of the beam.
-    spawnParticles(world, creature.x, creature.y - 6, 9, {
+    // A puff of motes, a shock ring and a few sparks where the light caught it, so a repel reads
+    // instantly even at the far edge of the cone. The combo itself lives in the HUD only.
+    spawnParticles(world, creature.x, creature.y - 6, 10, {
       color: ['#ffe9b0', '#ffd27a', '#c8b78f'],
-      speed: 46,
-      life: 0.6,
+      speed: 52,
+      life: 0.65,
       size: 2,
       kind: 'poof',
     });
-  }
-  if (world.combo >= 3) {
-    spawnFloat(world, creature.x, creature.y - 60, `COMBO ×${world.combo}`, PALETTE.beamSoft);
+    spawnParticles(world, creature.x, creature.y - 6, 1, { color: 'rgba(255, 232, 170, 0.9)', speed: 0, life: 0.5, size: 6, kind: 'ripple' });
+    spawnParticles(world, creature.x, creature.y - 8, 5, { color: ['#fff6d8', '#ffe9b0'], speed: 34, life: 0.55, size: 1.8, kind: 'sparkle', gravity: -24 });
   }
   return points;
 }
@@ -248,6 +248,8 @@ function killCreature(world, creature) {
       : ['#79c7e8', '#c8f0ff', '#3f7f9a'];
   spawnParticles(world, creature.x, creature.y, 22, { color: colors, speed: 120, life: 0.8, size: 2.6, gravity: 40 });
   spawnParticles(world, creature.x, creature.y, 10, { color: colors[2], speed: 40, life: 1.5, size: 8, kind: 'poof' });
+  spawnParticles(world, creature.x, creature.y, 2, { color: 'rgba(255, 240, 210, 0.85)', speed: 0, life: 0.6, size: 7, kind: 'ripple' });
+  spawnParticles(world, creature.x, creature.y - 4, 6, { color: ['#ffe9b0', '#fff6d8'], speed: 60, life: 0.6, size: 1.9, kind: 'sparkle', gravity: -30 });
   shake(world, 7);
   world.events.push({ type: 'death', family: creature.family });
   toast(world, `${creature.name} breaks into the dark.`, PALETTE.text);

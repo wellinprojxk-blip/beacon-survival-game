@@ -134,14 +134,18 @@ export function gatherNode(world, node) {
     berries: ['#b8434f', '#e07a83', '#6f8a4e'],
     fiber: ['#8fa36a', '#b7c88f', '#5f7a45'],
   };
-  spawnParticles(world, node.x, node.y - 8, 7, { color: colors[resource], speed: 70, life: 0.55, size: 2.1, gravity: 90 });
-  if (node.kind === 'tree' || node.kind === 'reeds') {
-    // Leaves torn loose by the axe, fluttering down slower than the chips.
-    spawnParticles(world, node.x, node.y - 26, 5, { color: ['#7f9a52', '#a9bf82', '#5f7a45'], speed: 34, life: 1.1, size: 2.4, gravity: 24 });
+  // Chips tumble, leaves flutter down slower, berries pop with sparks and stone throws dust.
+  spawnParticles(world, node.x, node.y - 8, 9, { color: colors[resource], speed: 80, life: 0.6, size: 2.1, gravity: 120, kind: 'chip' });
+  if (node.kind === 'tree') {
+    spawnParticles(world, node.x, node.y - 28, 8, { color: ['#7f9a52', '#a9bf82', '#5f7a45', '#8fae5f'], speed: 40, life: 1.3, size: 2.6, gravity: 26, kind: 'leaf', spin: 4 });
+    spawnParticles(world, node.x, node.y - 20, 4, { color: ['#c8b993', '#a5865a'], speed: 30, life: 0.9, size: 1.3, kind: 'dust', gravity: -4 });
+  } else if (node.kind === 'reeds') {
+    spawnParticles(world, node.x, node.y - 22, 5, { color: ['#8fa36a', '#b7c88f'], speed: 34, life: 1, size: 2.2, gravity: 22, kind: 'leaf', spin: 5 });
   } else if (node.kind === 'bush') {
-    spawnParticles(world, node.x, node.y - 16, 6, { color: ['#ffd27a', '#ffe9b0', '#e07a83'], speed: 48, life: 0.5, size: 1.6, kind: 'ember' });
+    spawnParticles(world, node.x, node.y - 16, 8, { color: ['#ffe9b0', '#ffd27a', '#fff6d8'], speed: 46, life: 0.6, size: 1.9, kind: 'sparkle', gravity: -14, spin: 3 });
+    spawnParticles(world, node.x, node.y - 14, 4, { color: ['#b8434f', '#e07a83'], speed: 55, life: 0.5, size: 1.5, gravity: 90 });
   } else if (node.kind === 'rock') {
-    spawnParticles(world, node.x, node.y - 6, 3, { color: ['#e6e9ee', '#b8c0c8'], speed: 90, life: 0.35, size: 1.2 });
+    spawnParticles(world, node.x, node.y - 6, 5, { color: ['#e6e9ee', '#b8c0c8', '#8f99a2'], speed: 100, life: 0.35, size: 1.2, gravity: 120 });
   }
   world.events.push({ type: 'gather', resource });
   const label = { wood: 'Wood', stone: 'Stone', fiber: 'Fiber', berries: 'Berries' }[resource];
@@ -336,7 +340,8 @@ export function castFishing(world, x, y) {
   world.fishing = { x, y, timer: 1.35, bob: 0, cast: world.time.elapsed };
   player.cast = 0.4;
   player.facing = Math.atan2(y - player.y, x - player.x);
-  spawnParticles(world, x, y, 6, { color: ['#b8e2ec', '#e6f7ff'], speed: 35, life: 0.4, kind: 'splash' });
+  spawnParticles(world, x, y, 4, { color: ['#b8e2ec', '#e6f7ff'], speed: 45, life: 0.45, kind: 'splash', gravity: 90 });
+  spawnParticles(world, x, y, 1, { color: 'rgba(206, 236, 244, 0.9)', speed: 0, life: 0.55, size: 3.4, kind: 'ripple' });
   world.events.push({ type: 'cast' });
   return true;
 }

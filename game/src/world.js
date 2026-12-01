@@ -189,6 +189,7 @@ export function spawnParticles(world, x, y, count, options = {}) {
     gravity = 0,
     spread = Math.PI * 2,
     direction = 0,
+    spin = 5,
   } = options;
   for (let i = 0; i < count; i += 1) {
     const angle = direction + (world.rng() - 0.5) * spread;
@@ -204,6 +205,9 @@ export function spawnParticles(world, x, y, count, options = {}) {
       color: Array.isArray(color) ? pick(world.rng, color) : color,
       kind,
       gravity,
+      // Rotation and spin let wood chips tumble and leaves flutter instead of reading as dots.
+      rot: world.rng() * TAU,
+      spin: (world.rng() - 0.5) * spin * 3,
     });
   }
 }
@@ -369,7 +373,7 @@ export function createWorld(seed = 7) {
     seed,
     rng: mulberry32(seed),
     time: { phase: 0, t: 0, day: 1, elapsed: 0, clock: 6 },
-    weather: { kind: 'clear', rain: 0, fog: 0.05, next: 26, lightning: 0, flash: 0 },
+    weather: { kind: 'clear', rain: 0, fog: 0.05, next: 26, lightning: 0, flash: 0, bolt: null, thunderIn: 0 },
     stormNight: false,
     stats: { health: STATS.healthMax, hunger: STATS.hungerMax, warmth: STATS.warmthMax },
     resources: { wood: 0, stone: 0, fiber: 0, berries: 0, fish: 0 },
@@ -422,7 +426,7 @@ export function resetWorld(world, seed = world.seed) {
   world.rng = mulberry32(seed);
   const rng = world.rng;
   world.time = { phase: 0, t: 0, day: 1, elapsed: 0, clock: 6 };
-  world.weather = { kind: 'clear', rain: 0, fog: 0.05, next: 26 + rng() * 10, lightning: 0, flash: 0 };
+  world.weather = { kind: 'clear', rain: 0, fog: 0.05, next: 26 + rng() * 10, lightning: 0, flash: 0, bolt: null, thunderIn: 0 };
   world.stormNight = false;
   world.stats = { health: STATS.healthMax, hunger: STATS.hungerMax, warmth: STATS.warmthMax };
   world.resources = { wood: 0, stone: 0, fiber: 0, berries: 0, fish: 0 };
@@ -492,9 +496,23 @@ export function resetWorld(world, seed = world.seed) {
   for (let i = 0; i < 72; i += 1) {
     world.waves.push({ angle: (i / 72) * TAU, offset: rng() * TAU, amp: range(rng, 2, 9), speed: range(rng, 0.3, 0.9) });
   }
+  // A storm should read as a downpour, so there are enough drops for two visible depths.
   world.raindrops = [];
-  for (let i = 0; i < 240; i += 1) {
-    world.raindrops.push({ x: rng() * VIEW.width, y: rng() * VIEW.height, speed: range(rng, 420, 780), length: range(rng, 7, 18), alpha: range(rng, 0.12, 0.4) });
+  for (let i = 0; i < 400; i += 1) {
+    world.raindrops.push({ x: rng() * VIEW.width, y: rng() * VIEW.height, speed: range(rng, 460, 880), length: range(rng, 9, 22), alpha: range(rng, 0.1, 0.42) });
+  }
+  // Impact rings that keep the rain from reading as a flat overlay: each one lands on the island
+  // and swells on its own cycle, driven only by the clock.
+  world.rainSplashes = [];
+  for (let i = 0; i < 44; i += 1) {
+    const point = coastPoint(rng() * TAU, Math.sqrt(rng()) * 0.93);
+    world.rainSplashes.push({
+      x: point.x,
+      y: point.y,
+      phase: rng() * TAU,
+      speed: range(rng, 0.55, 1.25),
+      scale: range(rng, 0.6, 1.2),
+    });
   }
   world.fogBanks = [];
   for (let i = 0; i < 12; i += 1) {
@@ -563,10 +581,26 @@ export function updateWeather(world, dt) {
   weather.rain = lerp(weather.rain, target.rain, Math.min(1, dt * 0.5));
   weather.fog = lerp(weather.fog, target.fog, Math.min(1, dt * 0.4));
   weather.lightning = Math.max(0, weather.lightning - dt);
-  weather.flash = Math.max(0, weather.flash - dt * 2.2);
+  weather.flash = Math.max(0, weather.flash - dt * 1.9);
+  if (weather.bolt) {
+    weather.bolt.life -= dt;
+    if (weather.bolt.life <= 0) weather.bolt = null;
+  }
+  if (weather.thunderIn > 0) {
+    weather.thunderIn -= dt;
+    if (weather.thunderIn <= 0) world.events.push({ type: 'thunder' });
+  }
   if (weather.kind === 'storm' && !world.frozen && world.rng() < dt * 0.16) {
-    weather.flash = 0.55;
-    world.events.push({ type: 'thunder' });
+    // A distant strike: the flash and the bolt land now, the rumble rolls in a moment later.
+    weather.flash = 1;
+    weather.thunderIn = 0.7 + world.rng() * 1.2;
+    const farLeft = world.rng() < 0.45;
+    weather.bolt = {
+      x: farLeft ? 150 + world.rng() * 210 : 900 + world.rng() * 190,
+      life: 1.5,
+      max: 1.5,
+      seed: world.rng() * 100,
+    };
   }
 }
 
@@ -599,9 +633,17 @@ function updateParticles(world, dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.vy += p.gravity * dt;
-    if (p.kind !== 'poof' && p.kind !== 'ember') {
+    if (p.spin) p.rot = (p.rot ?? 0) + p.spin * dt;
+    if (p.kind === 'ripple') {
+      // Impact rings grow outward and fade; they are drawn from size, not from a sprite.
+      p.size += dt * 58;
+    } else if (p.kind !== 'poof' && p.kind !== 'ember' && p.kind !== 'sparkle' && p.kind !== 'leaf') {
       p.vx *= 1 - dt * 1.6;
       p.vy *= 1 - dt * 1.6;
+    } else if (p.kind === 'leaf') {
+      // Leaves hang in the air: heavy drag, a slow flutter from the spin.
+      p.vx *= 1 - dt * 0.5;
+      p.vy *= 1 - dt * 0.35;
     }
   }
   for (let i = world.popups.length - 1; i >= 0; i -= 1) {
@@ -776,6 +818,8 @@ export function updateFishing(world, dt) {
     world.resources.fish += 1;
     addScore(world, SCORE.fish, fish.x, fish.y, `+${SCORE.fish}`);
     spawnParticles(world, fish.x, fish.y, 12, { color: ['#9fd7e6', '#dbeeff'], speed: 70, kind: 'splash', life: 0.6, gravity: 60 });
+    spawnParticles(world, fish.x, fish.y, 2, { color: 'rgba(210, 240, 250, 0.9)', speed: 0, life: 0.7, size: 4, kind: 'ripple' });
+    spawnParticles(world, fish.x, fish.y - 4, 4, { color: ['#ffffff', '#dbeeff'], speed: 40, life: 0.5, size: 1.6, kind: 'sparkle', gravity: -20 });
     toast(world, 'A silver fish. E to eat it.', PALETTE.text);
     world.events.push({ type: 'fish' });
     return fish;
