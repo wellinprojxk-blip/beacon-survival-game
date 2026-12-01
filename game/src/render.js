@@ -1541,7 +1541,9 @@ function lightPass(ctx, world) {
     // Layering them is what makes the cone read as air full of light rather than a flat triangle.
     const veils = [
       { half: STATS.beamHalfAngle * 2.1, radius: reach * 0.86, inner: 0.05, outer: 0.018 },
-      { half: STATS.beamHalfAngle, radius: reach, inner: 0.26, outer: 0.05 },
+      // The body of the cone starts just under the lamp, not on top of it, so the lantern room keeps
+      // its silhouette inside the source of its own light.
+      { half: STATS.beamHalfAngle, radius: reach, inner: 0.21, outer: 0.05 },
     ];
     for (const veil of veils) {
       const gradient = ctx.createRadialGradient(0, 0, 8, 0, 0, veil.radius);
@@ -1619,14 +1621,16 @@ function lightPass(ctx, world) {
       ctx.lineTo(originX, originY + len * 0.62);
       ctx.stroke();
     }
-    const flareCore = ctx.createRadialGradient(originX, originY, 0, originX, originY, 22);
-    flareCore.addColorStop(0, `rgba(255, 255, 246, ${0.95 * flare})`);
-    flareCore.addColorStop(0.28, `rgba(255, 240, 190, ${0.5 * flare})`);
-    flareCore.addColorStop(0.62, `rgba(255, 224, 155, ${0.16 * flare})`);
+    // A wide, soft core rather than a hard white dot: the lantern room has to stay readable inside
+    // its own flare, or the hero of the picture disappears into a hole in the middle of the light.
+    const flareCore = ctx.createRadialGradient(originX, originY, 0, originX, originY, 30);
+    flareCore.addColorStop(0, `rgba(255, 252, 232, ${0.72 * flare})`);
+    flareCore.addColorStop(0.3, `rgba(255, 240, 190, ${0.36 * flare})`);
+    flareCore.addColorStop(0.66, `rgba(255, 224, 155, ${0.13 * flare})`);
     flareCore.addColorStop(1, 'rgba(255, 220, 150, 0)');
     ctx.fillStyle = flareCore;
     ctx.beginPath();
-    ctx.arc(originX, originY, 22, 0, TAU);
+    ctx.arc(originX, originY, 30, 0, TAU);
     ctx.fill();
     // A thin anamorphic streak and two faint ghosts trailing away from the lamp: a real lens, not a dot.
     const streak = ctx.createLinearGradient(originX - 120, originY, originX + 120, originY);
@@ -1647,7 +1651,7 @@ function lightPass(ctx, world) {
     ctx.globalCompositeOperation = 'source-over';
 
     const lamp = ctx.createRadialGradient(originX, originY, 0, originX, originY, 90);
-    lamp.addColorStop(0, `rgba(255, 240, 190, ${0.5 * power})`);
+    lamp.addColorStop(0, `rgba(255, 240, 190, ${0.38 * power})`);
     lamp.addColorStop(1, 'rgba(255, 220, 150, 0)');
     ctx.fillStyle = lamp;
     ctx.beginPath();
