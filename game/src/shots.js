@@ -59,6 +59,7 @@ function stageTitle(world) {
   world.player.moving = false;
   world.player.swing = 0;
   world.player.gather = 0;
+  world.hideMoon = true;
   clearCreatures(world);
   return { screen: 'title', best: world.best };
 }
@@ -181,6 +182,15 @@ function stageNight(world) {
   wisp.bobPhase = 2.4;
   spawnCreature(world, 'wolf', 930, 446, 'dire').showBar = 0;
   spawnCreature(world, 'bat', 948, 636, 'great').showBar = 0;
+  // Two more pressing in further round the light, so the edge of the beam looks crowded.
+  const moreBat = spawnCreature(world, 'bat', 748, 586, 'small');
+  moreBat.hp = 2;
+  moreBat.facing = Math.PI * 0.8;
+  moreBat.showBar = 1.4;
+  const moreWisp = spawnCreature(world, 'wisp', 806, 404, 'lantern');
+  moreWisp.hp = 3;
+  moreWisp.facing = Math.PI;
+  moreWisp.showBar = 1.4;
 
   for (const fire of world.fires) {
     for (let i = 0; i < 9; i += 1) {
@@ -203,10 +213,11 @@ function stageNight(world) {
   });
   spawnFloat(world, 878, 400, 'REPELLED', '#ffca78');
   spawnFloat(world, 892, 424, '+30', '#ffe9b0');
-  spawnFloat(world, 842, 650, 'COMBO ×4', '#ffd27a');
+  spawnFloat(world, 700, 590, 'COMBO ×4', '#ffd27a');
   toast(world, 'The beam catches the gloombat at the edge of the light.', '#efe3c8');
   world.banner = null;
   world.ui = { hoverCraft: -1 };
+  world.hideMoon = false;
   return { screen: 'play', best: world.best };
 }
 
@@ -241,6 +252,7 @@ function stageWin(world) {
   world.player.swing = 0;
   world.combo = 0;
   world.comboTimer = 0;
+  world.hideMoon = true;
   clearCreatures(world);
   world.cursor = null;
   return { screen: 'win', best: world.best };

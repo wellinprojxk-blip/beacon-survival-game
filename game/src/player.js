@@ -135,6 +135,14 @@ export function gatherNode(world, node) {
     fiber: ['#8fa36a', '#b7c88f', '#5f7a45'],
   };
   spawnParticles(world, node.x, node.y - 8, 7, { color: colors[resource], speed: 70, life: 0.55, size: 2.1, gravity: 90 });
+  if (node.kind === 'tree' || node.kind === 'reeds') {
+    // Leaves torn loose by the axe, fluttering down slower than the chips.
+    spawnParticles(world, node.x, node.y - 26, 5, { color: ['#7f9a52', '#a9bf82', '#5f7a45'], speed: 34, life: 1.1, size: 2.4, gravity: 24 });
+  } else if (node.kind === 'bush') {
+    spawnParticles(world, node.x, node.y - 16, 6, { color: ['#ffd27a', '#ffe9b0', '#e07a83'], speed: 48, life: 0.5, size: 1.6, kind: 'ember' });
+  } else if (node.kind === 'rock') {
+    spawnParticles(world, node.x, node.y - 6, 3, { color: ['#e6e9ee', '#b8c0c8'], speed: 90, life: 0.35, size: 1.2 });
+  }
   world.events.push({ type: 'gather', resource });
   const label = { wood: 'Wood', stone: 'Stone', fiber: 'Fiber', berries: 'Berries' }[resource];
   toast(world, `${label} +${yieldCount}`, PALETTE.text);

@@ -277,10 +277,10 @@ function makeNodes(rng) {
       });
     }
   };
-  add('tree', 46, 0.58, 0.94, 26);
-  add('rock', 22, 0.22, 0.9, 30);
-  add('bush', 28, 0.28, 0.86, 22);
-  add('reeds', 26, 0.8, 1.0, 18);
+  add('tree', 62, 0.58, 0.94, 23);
+  add('rock', 30, 0.22, 0.9, 26);
+  add('bush', 38, 0.28, 0.86, 20);
+  add('reeds', 34, 0.8, 1.0, 16);
   return nodes;
 }
 
@@ -302,19 +302,19 @@ function makeDecor(rng) {
       });
     }
   };
-  add('tuft', 150, false, null);
-  add('flower', 70, false, ['#e8c8a0', '#d98f9c', '#b8d6e2', '#e5d47a', '#c9a7db']);
-  add('shell', 34, true, ['#e6cdbb', '#d8b3a8', '#f0dcc8']);
-  add('driftwood', 20, true, null);
-  add('pebble', 52, true, null);
-  add('mushroom', 22, false, ['#c5705a', '#d9b47a']);
+  add('tuft', 220, false, null);
+  add('flower', 105, false, ['#e8c8a0', '#d98f9c', '#b8d6e2', '#e5d47a', '#c9a7db']);
+  add('shell', 52, true, ['#e6cdbb', '#d8b3a8', '#f0dcc8']);
+  add('driftwood', 24, true, null);
+  add('pebble', 76, true, null);
+  add('mushroom', 32, false, ['#c5705a', '#d9b47a']);
   return decor;
 }
 
 function makePatches(rng) {
   const patches = [];
   const colors = ['#4a6339', '#6b7f45', '#37492f', '#7d8a52', '#2f4030', '#566b3d'];
-  for (let i = 0; i < 64; i += 1) {
+  for (let i = 0; i < 86; i += 1) {
     const angle = rng() * TAU;
     const norm = Math.sqrt(rng()) * 0.9;
     const point = coastPoint(angle, norm);
@@ -333,7 +333,7 @@ function makePatches(rng) {
 
 function makeSky(rng) {
   const stars = [];
-  for (let i = 0; i < 96; i += 1) {
+  for (let i = 0; i < 150; i += 1) {
     stars.push({
       x: rng() * VIEW.width,
       y: 6 + rng() * (HORIZON_Y - 18),
@@ -455,8 +455,34 @@ export function resetWorld(world, seed = world.seed) {
   for (let i = 0; i < 130; i += 1) {
     world.seaSparkles.push({ x: rng() * VIEW.width, y: HORIZON_Y + rng() * (VIEW.height - HORIZON_Y), phase: rng() * TAU, scale: range(rng, 0.4, 1.2) });
   }
+  // Sea life: rocks breaking the surface, bobbing buoys, one rowboat and fish that jump. All of it
+  // is data here and time-animated in render.js, so nothing in the update loop has to carry it.
+  world.seaRocks = [];
+  for (const [cx, cy, rx, ry, rot] of [
+    [318, 214, 22, 9, -0.2], [214, 262, 16, 7, 0.3], [880, 636, 26, 10, 0.15],
+    [252, 602, 18, 8, -0.35], [742, 176, 14, 6, 0.4], [146, 452, 12, 6, 0.1],
+    [960, 262, 17, 7, -0.1], [420, 690, 20, 8, 0.25],
+  ]) {
+    world.seaRocks.push({ x: cx, y: cy, rx, ry, rot, phase: rng() * TAU });
+  }
+  world.buoys = [
+    { x: 286, y: 372, phase: rng() * TAU, color: '#c4574f' },
+    { x: 816, y: 640, phase: rng() * TAU, color: '#d9a441' },
+    { x: 372, y: 650, phase: rng() * TAU, color: '#5f9aa8' },
+  ];
+  world.boat = { x: 300, y: 634, angle: -0.34, phase: rng() * TAU };
+  world.fishJumps = [];
+  for (let i = 0; i < 7; i += 1) {
+    world.fishJumps.push({
+      x: 130 + rng() * 1020,
+      y: 180 + rng() * 480,
+      cycle: rng() * 9,
+      speed: range(rng, 0.5, 0.9),
+      scale: range(rng, 0.8, 1.3),
+    });
+  }
   world.fireflies = [];
-  for (let i = 0; i < 84; i += 1) {
+  for (let i = 0; i < 110; i += 1) {
     const angle = rng() * TAU;
     const norm = range(rng, 0.2, 1.0);
     const point = coastPoint(angle, norm);
@@ -478,6 +504,7 @@ export function resetWorld(world, seed = world.seed) {
   world.popups = [];
   world.toasts = [];
   world.banner = null;
+  world.hideMoon = false;
   world.score = 0;
   world.scoreFlash = 0;
   world.shake = 0;

@@ -18,6 +18,7 @@ import {
   dist,
   fireRadiusOf,
   isBeamOn,
+  islandNorm,
   isNight,
   lerp,
   litFires,
@@ -54,27 +55,9 @@ function sky(ctx, world) {
       ctx.fillRect(star.x, star.y, star.r, star.r);
     }
     ctx.globalAlpha = 1;
-    const moonX = 1080;
-    const moonY = 44;
-    ctx.fillStyle = lerpColor('#f4e6c2', '#e8e2c8', dark);
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 18, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = lerpColor('#6f8b86', '#0b1730', dark);
-    ctx.beginPath();
-    ctx.arc(moonX + 8, moonY - 5, 15, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 0.08 * dark;
-    ctx.fillStyle = PALETTE.moonlight;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 42, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  } else {
-    ctx.fillStyle = '#f3dca6';
-    ctx.beginPath();
-    ctx.arc(1080, 42, 17, 0, TAU);
-    ctx.fill();
+    if (!world.hideMoon) moon(ctx, dark);
+  } else if (!world.hideMoon) {
+    moon(ctx, dark);
   }
 
   for (const cloud of world.sky.clouds) {
@@ -118,6 +101,34 @@ function lerpColor(a, b, t) {
   const g = Math.round(lerp(ag, bg, t));
   const bl = Math.round(lerp(ab, bb, t));
   return `rgb(${r}, ${g}, ${bl})`;
+}
+
+// A full moon sitting clear of the HUD panels, with a soft halo behind it. Drawn inside the canvas
+// on purpose: the old crescent was clipped by the right edge and read as a smudge on the lamp panel.
+const MOON = { x: 932, y: 50, r: 17 };
+
+function moon(ctx, dark) {
+  ctx.save();
+  const halo = ctx.createRadialGradient(MOON.x, MOON.y, MOON.r * 0.6, MOON.x, MOON.y, MOON.r * 4.4);
+  halo.addColorStop(0, `rgba(210, 228, 248, ${0.22 + dark * 0.16})`);
+  halo.addColorStop(0.5, `rgba(190, 214, 240, ${0.07 + dark * 0.06})`);
+  halo.addColorStop(1, 'rgba(180, 205, 235, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(MOON.x, MOON.y, MOON.r * 4.4, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = lerpColor('#f6e9c6', '#eef0e2', dark);
+  ctx.beginPath();
+  ctx.arc(MOON.x, MOON.y, MOON.r, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = dark > 0.5 ? '#b9c6be' : '#d8cbae';
+  ctx.beginPath();
+  ctx.arc(MOON.x - 4, MOON.y - 3, 4.2, 0, TAU);
+  ctx.arc(MOON.x + 5, MOON.y + 4, 3.2, 0, TAU);
+  ctx.arc(MOON.x + 1, MOON.y + 8, 2, 0, TAU);
+  ctx.fill();
+  ctx.restore();
 }
 
 function sea(ctx, world) {
@@ -176,6 +187,183 @@ function sea(ctx, world) {
   ctx.lineWidth = 6;
   ctx.stroke();
   ctx.restore();
+
+  // Foam crests: short bright arcs that drift along the same coast, so the surf never looks frozen.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(226, 245, 240, 0.42)';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 26; i += 1) {
+    const angle = (i / 26) * TAU + Math.sin(time * 0.3 + i) * 0.02;
+    const norm = 1.01 + Math.sin(time * 0.9 + i * 1.7) * 0.012;
+    const a = coastPoint(angle, norm);
+    const b = coastPoint(angle + 0.026, norm + 0.004);
+    ctx.globalAlpha = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(time * 1.3 + i * 2.1));
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo((a.x + b.x) / 2 + 3, (a.y + b.y) / 2 - 3, b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  seaProps(ctx, world);
+  moonMirror(ctx, world);
+}
+
+/** A broken silver path under the moon: drawn before the island so the coast clips it. */
+function moonMirror(ctx, world) {
+  const time = world.time.elapsed;
+  const dark = darknessOf(world);
+  const strength = 0.05 + 0.13 * (1 - dark);
+  ctx.save();
+  for (let i = 0; i < 16; i += 1) {
+    const y = HORIZON_Y + 22 + i * 30;
+    const width = 10 + i * 5.5;
+    const drift = Math.sin(time * 0.7 + i * 0.9) * 6;
+    ctx.globalAlpha = strength * (1 - i / 18) * (0.6 + 0.4 * Math.sin(time * 1.4 + i));
+    ctx.fillStyle = '#dfeaf4';
+    ctx.beginPath();
+    ctx.ellipse(MOON.x + drift, y, width, 2.2, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Rocks, buoys, a moored rowboat and the odd jumping fish, all animated from world.time. */
+function seaProps(ctx, world) {
+  const time = world.time.elapsed;
+  const dark = darknessOf(world);
+  const rockTop = lerpColor('#8d959e', '#4a525c', dark * 0.7);
+  const rockSide = lerpColor('#5d666f', '#2b323a', dark * 0.7);
+
+  for (const rock of world.seaRocks) {
+    ctx.save();
+    ctx.translate(rock.x, rock.y);
+    const bob = Math.sin(time * 0.8 + rock.phase) * 1.2;
+    // Foam collar, then the stone above the waterline.
+    ctx.strokeStyle = `rgba(226, 244, 240, ${0.34 + 0.16 * Math.sin(time * 1.1 + rock.phase)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, bob + 3, rock.rx + 7, rock.ry + 3, rock.rot, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = rockSide;
+    ctx.beginPath();
+    ctx.ellipse(0, bob + 2, rock.rx, rock.ry, rock.rot, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = rockTop;
+    ctx.beginPath();
+    ctx.ellipse(-1, bob - 1, rock.rx * 0.82, rock.ry * 0.66, rock.rot - 0.1, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(226, 238, 244, ${0.28 * (1 - dark * 0.5)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(-1, bob - 2.5, rock.rx * 0.6, rock.ry * 0.42, rock.rot - 0.16, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const buoy of world.buoys) {
+    const bob = Math.sin(time * 1.4 + buoy.phase) * 3;
+    ctx.save();
+    ctx.translate(buoy.x, buoy.y + bob);
+    ctx.strokeStyle = 'rgba(210, 232, 238, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 12, 3.5, 0, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = buoy.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 7.5, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(240, 236, 220, 0.85)';
+    ctx.fillRect(-6, -2.5, 12, 2.4);
+    ctx.strokeStyle = '#3e444c';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(0, -12);
+    ctx.stroke();
+    const blink = 0.5 + 0.5 * Math.sin(time * 2.6 + buoy.phase);
+    ctx.globalAlpha = blink * (0.4 + 0.6 * dark);
+    ctx.fillStyle = '#ffe6a3';
+    ctx.beginPath();
+    ctx.arc(0, -13, 1.7, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // A small rowboat at anchor, nudging against its line.
+  const boat = world.boat;
+  if (boat) {
+    const bob = Math.sin(time * 1.1 + boat.phase) * 2.4;
+    ctx.save();
+    ctx.translate(boat.x, boat.y + bob);
+    ctx.rotate(boat.angle + Math.sin(time * 0.9 + boat.phase) * 0.03);
+    ctx.strokeStyle = 'rgba(214, 236, 242, 0.3)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 30, 7, 0, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = lerpColor('#7a5838', '#40382c', dark * 0.7);
+    ctx.beginPath();
+    ctx.moveTo(-26, -7);
+    ctx.quadraticCurveTo(-9, 7, 0, 7);
+    ctx.quadraticCurveTo(9, 7, 26, -7);
+    ctx.quadraticCurveTo(8, -2, 0, -2);
+    ctx.quadraticCurveTo(-8, -2, -26, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = lerpColor('#c9a472', '#6a5a44', dark * 0.7);
+    ctx.beginPath();
+    ctx.moveTo(-22, -5.5);
+    ctx.quadraticCurveTo(0, 1.5, 22, -5.5);
+    ctx.quadraticCurveTo(20, -2.5, 0, 2.5);
+    ctx.quadraticCurveTo(-20, -2.5, -22, -5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#54432c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-16, -4);
+    ctx.lineTo(-16, 6);
+    ctx.moveTo(14, -4);
+    ctx.lineTo(14, 6);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200, 190, 160, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(22, -4);
+    ctx.quadraticCurveTo(34, 2, 40, 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Fish breaking the surface: one arc and two splash rings per jump.
+  for (const jump of world.fishJumps) {
+    const period = 9;
+    const t = ((time * jump.speed + jump.cycle) % period) / period;
+    if (t > 0.11) continue;
+    const p = t / 0.11;
+    const height = Math.sin(p * Math.PI) * 30 * jump.scale;
+    const drift = Math.cos(p * Math.PI) * 16 * jump.scale;
+    const x = jump.x + drift;
+    const y = jump.y - height;
+    ctx.save();
+    ctx.strokeStyle = `rgba(226, 244, 246, ${0.5 * (1 - p)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(jump.x, jump.y, 10 + p * 12, 3 + p * 3, 0, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#9fd7e6';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 5 * jump.scale, 2.2 * jump.scale, Math.sin(p * Math.PI) * 0.9, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#eaf7fb';
+    ctx.beginPath();
+    ctx.arc(x + 4 * jump.scale, y, 1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function island(ctx, world) {
@@ -585,45 +773,45 @@ function torch(ctx, torchObject, time) {
 
 function lighthouse(ctx, world) {
   const x = LIGHTHOUSE.x;
-  const baseY = LIGHTHOUSE.y + 42;
-  const topY = LIGHTHOUSE.y - 16;
+  const baseY = LIGHTHOUSE.y + 60;
+  const topY = LIGHTHOUSE.y - 60;
   ctx.save();
   ctx.fillStyle = 'rgba(4, 10, 12, 0.33)';
   ctx.beginPath();
-  ctx.ellipse(x + 8, baseY + 12, 54, 15, 0, 0, TAU);
+  ctx.ellipse(x + 8, baseY + 12, 66, 18, 0, 0, TAU);
   ctx.fill();
 
   // Stone base.
   ctx.fillStyle = '#6d747a';
   ctx.beginPath();
-  ctx.moveTo(x - 42, baseY + 12);
-  ctx.lineTo(x - 34, baseY - 18);
-  ctx.lineTo(x + 34, baseY - 18);
-  ctx.lineTo(x + 42, baseY + 12);
+  ctx.moveTo(x - 52, baseY + 12);
+  ctx.lineTo(x - 42, baseY - 18);
+  ctx.lineTo(x + 42, baseY - 18);
+  ctx.lineTo(x + 52, baseY + 12);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#848b90';
   ctx.beginPath();
-  ctx.moveTo(x - 31, baseY - 18);
-  ctx.lineTo(x - 27, baseY - 30);
-  ctx.lineTo(x + 27, baseY - 30);
-  ctx.lineTo(x + 31, baseY - 18);
+  ctx.moveTo(x - 38, baseY - 18);
+  ctx.lineTo(x - 33, baseY - 32);
+  ctx.lineTo(x + 33, baseY - 32);
+  ctx.lineTo(x + 38, baseY - 18);
   ctx.closePath();
   ctx.fill();
   for (let i = 0; i < 3; i += 1) {
     ctx.strokeStyle = 'rgba(50, 58, 64, 0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x - 38 + i * 2, baseY - 6 + i * 8);
-    ctx.lineTo(x + 38 - i * 2, baseY - 6 + i * 8);
+    ctx.moveTo(x - 47 + i * 2, baseY - 6 + i * 8);
+    ctx.lineTo(x + 47 - i * 2, baseY - 6 + i * 8);
     ctx.stroke();
   }
 
   // Tower: cream stone with two amber bands.
   const towerTop = topY + 24;
   const towerBottom = baseY - 26;
-  const halfBottom = 25;
-  const halfTop = 16;
+  const halfBottom = 31;
+  const halfTop = 20;
   ctx.beginPath();
   ctx.moveTo(x - halfBottom, towerBottom);
   ctx.lineTo(x - halfTop, towerTop);
@@ -645,8 +833,8 @@ function lighthouse(ctx, world) {
   ctx.closePath();
   ctx.clip();
   ctx.fillStyle = 'rgba(193, 122, 71, 0.9)';
-  ctx.fillRect(x - 30, towerTop + 20, 60, 10);
-  ctx.fillRect(x - 30, towerTop + 52, 60, 12);
+  ctx.fillRect(x - 36, towerTop + 18, 72, 11);
+  ctx.fillRect(x - 36, towerTop + 50, 72, 12);
   ctx.fillStyle = 'rgba(90, 80, 66, 0.35)';
   ctx.fillRect(x - 6, towerTop, 12, towerBottom - towerTop);
   ctx.restore();
@@ -662,86 +850,87 @@ function lighthouse(ctx, world) {
   // Door and windows.
   ctx.fillStyle = '#3f3326';
   ctx.beginPath();
-  ctx.moveTo(x - 7, towerBottom);
-  ctx.lineTo(x - 7, towerBottom - 18);
-  ctx.quadraticCurveTo(x, towerBottom - 26, x + 7, towerBottom - 18);
-  ctx.lineTo(x + 7, towerBottom);
+  ctx.moveTo(x - 8, towerBottom);
+  ctx.lineTo(x - 8, towerBottom - 20);
+  ctx.quadraticCurveTo(x, towerBottom - 29, x + 8, towerBottom - 20);
+  ctx.lineTo(x + 8, towerBottom);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = 'rgba(255, 190, 90, 0.75)';
-  for (const wy of [towerTop + 14, towerTop + 40, towerTop + 66]) {
-    ctx.fillRect(x - 4, wy, 8, 9);
+  for (const wy of [towerTop + 12, towerTop + 34, towerTop + 56]) {
+    ctx.fillRect(x - 4.5, wy, 9, 10);
   }
   ctx.fillStyle = 'rgba(30, 26, 20, 0.35)';
-  ctx.fillRect(x - 4, towerTop + 41, 8, 1.4);
+  ctx.fillRect(x - 4.5, towerTop + 35, 9, 1.4);
 
   // Gallery deck and railing.
   ctx.fillStyle = '#4c4a44';
-  ctx.fillRect(x - 26, topY + 18, 52, 7);
+  ctx.fillRect(x - 33, topY + 18, 66, 8);
   ctx.strokeStyle = '#3b3934';
   ctx.lineWidth = 1.4;
-  for (let i = -24; i <= 24; i += 6) {
+  for (let i = -30; i <= 30; i += 7) {
     ctx.beginPath();
     ctx.moveTo(x + i, topY + 18);
-    ctx.lineTo(x + i, topY + 10);
+    ctx.lineTo(x + i, topY + 9);
     ctx.stroke();
   }
   ctx.beginPath();
-  ctx.moveTo(x - 25, topY + 10);
-  ctx.lineTo(x + 25, topY + 10);
+  ctx.moveTo(x - 32, topY + 9);
+  ctx.lineTo(x + 32, topY + 9);
   ctx.stroke();
 
   // Lantern room: glass panes with the lamp inside.
   const lampY = topY + 2;
-  ctx.fillStyle = 'rgba(255, 225, 150, 0.22)';
+  ctx.fillStyle = 'rgba(255, 225, 150, 0.3)';
   ctx.beginPath();
-  ctx.moveTo(x - 16, topY + 18);
-  ctx.lineTo(x - 12, lampY - 14);
-  ctx.lineTo(x + 12, lampY - 14);
-  ctx.lineTo(x + 16, topY + 18);
+  ctx.moveTo(x - 20, topY + 18);
+  ctx.lineTo(x - 15, lampY - 15);
+  ctx.lineTo(x + 15, lampY - 15);
+  ctx.lineTo(x + 20, topY + 18);
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = '#4a4740';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(x - 16, topY + 18);
-  ctx.lineTo(x - 12, lampY - 14);
-  ctx.lineTo(x + 12, lampY - 14);
-  ctx.lineTo(x + 16, topY + 18);
+  ctx.moveTo(x - 20, topY + 18);
+  ctx.lineTo(x - 15, lampY - 15);
+  ctx.lineTo(x + 15, lampY - 15);
+  ctx.lineTo(x + 20, topY + 18);
   ctx.stroke();
-  for (const pane of [-8, 0, 8]) {
+  for (const pane of [-10, 0, 10]) {
     ctx.beginPath();
     ctx.moveTo(x + pane, topY + 16);
-    ctx.lineTo(x + pane * 0.8, lampY - 13);
+    ctx.lineTo(x + pane * 0.8, lampY - 14);
     ctx.stroke();
   }
-  const lampGlow = isBeamOn(world) ? 0.9 : 0.3;
+  const lampGlow = isBeamOn(world) ? 0.95 : 0.35;
+  const lampRadius = isBeamOn(world) ? 7.5 : 5.5;
   ctx.fillStyle = `rgba(255, 232, 164, ${lampGlow})`;
   ctx.beginPath();
-  ctx.arc(x, lampY - 1, 5.5, 0, TAU);
+  ctx.arc(x, lampY - 1, lampRadius, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 248, 214, 0.55)';
+  ctx.fillStyle = 'rgba(255, 248, 214, 0.6)';
   ctx.beginPath();
-  ctx.arc(x, lampY - 1, 9, 0, TAU);
+  ctx.arc(x, lampY - 1, 12, 0, TAU);
   ctx.fill();
 
   // Cap.
   ctx.fillStyle = '#3d4348';
   ctx.beginPath();
-  ctx.moveTo(x - 22, lampY - 14);
-  ctx.lineTo(x, lampY - 32);
-  ctx.lineTo(x + 22, lampY - 14);
+  ctx.moveTo(x - 27, lampY - 15);
+  ctx.lineTo(x, lampY - 34);
+  ctx.lineTo(x + 27, lampY - 15);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#596066';
   ctx.beginPath();
-  ctx.arc(x, lampY - 32, 3.4, 0, TAU);
+  ctx.arc(x, lampY - 34, 4.2, 0, TAU);
   ctx.fill();
   ctx.strokeStyle = '#6d747a';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(x, lampY - 34);
-  ctx.lineTo(x, lampY - 46);
+  ctx.moveTo(x, lampY - 36);
+  ctx.lineTo(x, lampY - 52);
   ctx.stroke();
   ctx.restore();
 }
@@ -1182,7 +1371,70 @@ function lightPass(ctx, world) {
     ctx.arc(0, 0, reach * 0.9, -STATS.beamHalfAngle * 2.1, STATS.beamHalfAngle * 2.1);
     ctx.closePath();
     ctx.fill();
+
+    // Dust motes drifting inside the cone, so the beam has air in it.
+    const t = world.time.elapsed;
+    for (let i = 0; i < 46; i += 1) {
+      const seed = i * 2.39996;
+      const spread = Math.sin(seed * 3.7 + t * 0.24) * STATS.beamHalfAngle * 0.92;
+      const along = (seed * 37 + t * (10 + (i % 7) * 3)) % reach;
+      const x = Math.cos(spread) * along;
+      const y = Math.sin(spread) * along;
+      const fade = 1 - along / reach;
+      ctx.globalAlpha = power * fade * (0.25 + 0.3 * (0.5 + 0.5 * Math.sin(t * 2 + i)));
+      ctx.fillStyle = i % 5 === 0 ? '#fff6d8' : '#ffe3a8';
+      ctx.beginPath();
+      ctx.arc(x, y, 1 + (i % 3) * 0.5, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
+
+    // The beam on the water: broken shards of light strung along the pointing angle.
+    for (let i = 0; i < 22; i += 1) {
+      const d = 60 + i * 28;
+      const wobble = Math.sin(world.time.elapsed * 1.6 + i * 0.8) * 5;
+      const px = originX + Math.cos(world.beam.angle) * d - Math.sin(world.beam.angle) * wobble;
+      const py = originY + Math.sin(world.beam.angle) * d + Math.cos(world.beam.angle) * wobble;
+      if (islandNorm(px, py) < 1.02 || py < HORIZON_Y + 6) continue;
+      const fade = beamPower(world) * (1 - i / 24);
+      ctx.globalAlpha = 0.08 + fade * 0.3;
+      ctx.fillStyle = '#ffe6ae';
+      ctx.beginPath();
+      ctx.ellipse(px, py, 12 - i * 0.25, 2.2, world.beam.angle, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Lens flare at the lamp: the one point the light actually comes from.
+    const flare = beamPower(world) * (0.7 + 0.3 * Math.sin(world.time.elapsed * 3.1));
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [len, width, alpha] of [[140, 2.4, 0.4], [70, 1.4, 0.3]]) {
+      const star = ctx.createLinearGradient(originX - len, originY, originX + len, originY);
+      star.addColorStop(0, 'rgba(255, 230, 170, 0)');
+      star.addColorStop(0.5, `rgba(255, 246, 210, ${alpha * flare})`);
+      star.addColorStop(1, 'rgba(255, 230, 170, 0)');
+      ctx.strokeStyle = star;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(originX - len, originY);
+      ctx.lineTo(originX + len, originY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(originX, originY - len * 0.62);
+      ctx.lineTo(originX, originY + len * 0.62);
+      ctx.stroke();
+    }
+    const flareCore = ctx.createRadialGradient(originX, originY, 0, originX, originY, 16);
+    flareCore.addColorStop(0, `rgba(255, 255, 240, ${0.85 * flare})`);
+    flareCore.addColorStop(0.4, `rgba(255, 232, 170, ${0.35 * flare})`);
+    flareCore.addColorStop(1, 'rgba(255, 220, 150, 0)');
+    ctx.fillStyle = flareCore;
+    ctx.beginPath();
+    ctx.arc(originX, originY, 16, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
     const lamp = ctx.createRadialGradient(originX, originY, 0, originX, originY, 90);
     lamp.addColorStop(0, `rgba(255, 240, 190, ${0.5 * power})`);
     lamp.addColorStop(1, 'rgba(255, 220, 150, 0)');
@@ -1196,6 +1448,16 @@ function lightPass(ctx, world) {
     if (fire.fuel <= 0) continue;
     const radius = fireRadiusOf(world, fire) * 1.25;
     const flicker = 0.9 + Math.sin(world.time.elapsed * 8 + fire.phase) * 0.06;
+    // A second, slower pulse of warmth on the ground around the fire.
+    const pulse = radius * (1.06 + Math.sin(world.time.elapsed * 1.7 + fire.phase) * 0.05);
+    const ring = ctx.createRadialGradient(fire.x, fire.y, radius * 0.45, fire.x, fire.y, pulse);
+    ring.addColorStop(0, 'rgba(255, 176, 90, 0)');
+    ring.addColorStop(0.7, 'rgba(255, 160, 70, 0.06)');
+    ring.addColorStop(1, 'rgba(255, 150, 60, 0)');
+    ctx.fillStyle = ring;
+    ctx.beginPath();
+    ctx.arc(fire.x, fire.y, pulse, 0, TAU);
+    ctx.fill();
     const glow = ctx.createRadialGradient(fire.x, fire.y, 4, fire.x, fire.y, radius * flicker);
     glow.addColorStop(0, 'rgba(255, 215, 140, 0.48)');
     glow.addColorStop(0.35, 'rgba(255, 170, 80, 0.2)');
@@ -1226,6 +1488,18 @@ function lightPass(ctx, world) {
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(player.x, player.y - 6, radius, 0, TAU);
+    ctx.fill();
+  } else {
+    // Without the lantern the keeper still gets a faint rim of moonlight, so he never vanishes
+    // into the dark wash even when he is well away from a fire.
+    const player = world.player;
+    const radius = 42;
+    const rim = ctx.createRadialGradient(player.x, player.y - 10, 4, player.x, player.y - 10, radius);
+    rim.addColorStop(0, `rgba(168, 205, 235, ${0.13 * dark})`);
+    rim.addColorStop(1, 'rgba(150, 190, 225, 0)');
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y - 10, radius, 0, TAU);
     ctx.fill();
   }
 
@@ -1281,6 +1555,48 @@ function weather(ctx, world) {
   }
 }
 
+// Eyes catch the last of the light: drawn after the dark wash so every threat reads at a glance.
+function nightEyes(ctx, world) {
+  const dark = darknessOf(world);
+  if (dark < 0.25) return;
+  const glow = Math.min(1, (dark - 0.2) * 1.6);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const creature of world.creatures) {
+    const s = creature.scale;
+    let eyes;
+    let color;
+    if (creature.family === 'wolf') {
+      eyes = [[16 * s, -8 * s, 2.6 * s], [21 * s, -7 * s, 2.2 * s]];
+      color = [255, 78, 68];
+    } else if (creature.family === 'bat') {
+      eyes = [[-3 * s, -2 * s, 1.8 * s], [3 * s, -2 * s, 1.8 * s]];
+      color = [192, 123, 255];
+    } else {
+      eyes = [[-3.6 * s, -5 * s, 1.6 * s], [3.6 * s, -5 * s, 1.6 * s]];
+      color = [122, 217, 255];
+    }
+    const bob = creature.family === 'wisp' ? Math.sin(creature.bobPhase * 0.8) * 4 : 0;
+    for (const [ex, ey, er] of eyes) {
+      const x = creature.x + ex;
+      const y = creature.y + bob + ey;
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, er * 3.4);
+      halo.addColorStop(0, `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.55 * glow})`);
+      halo.addColorStop(0.4, `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.2 * glow})`);
+      halo.addColorStop(1, `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, er * 3.4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${0.95 * glow})`;
+      ctx.beginPath();
+      ctx.arc(x, y, er * 0.75, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function vignette(ctx) {
   const gradient = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.32, VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.86);
   gradient.addColorStop(0, 'rgba(0,0,0,0)');
@@ -1333,6 +1649,7 @@ export function renderWorld(ctx, world) {
   particles(ctx, world);
   lightPass(ctx, world);
   weather(ctx, world);
+  nightEyes(ctx, world);
   vignette(ctx);
   cursor(ctx, world);
   ctx.restore();

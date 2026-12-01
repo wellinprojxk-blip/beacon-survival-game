@@ -50,7 +50,7 @@ export const PALETTE = {
 };
 
 export const ISLAND = { cx: 548, cy: 438, rx: 322, ry: 198 };
-export const LIGHTHOUSE = { x: 500, y: 306, beamX: 500, beamY: 268 };
+export const LIGHTHOUSE = { x: 500, y: 306, beamX: 500, beamY: 247 };
 export const HEARTH = { x: 620, y: 466 };
 export const PLAYER_SPAWN = { x: 566, y: 512 };
 

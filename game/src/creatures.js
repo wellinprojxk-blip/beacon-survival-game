@@ -207,6 +207,16 @@ export function registerRepel(world, creature, reason) {
   const points = Math.round(SCORE.repel * multiplier * storm);
   addScore(world, points, creature.x, creature.y - 26, `+${points}`);
   spawnFloat(world, creature.x + 16, creature.y - 44, reason === 'kill' ? 'SLAIN' : 'REPELLED', reason === 'kill' ? PALETTE.danger : PALETTE.gold);
+  if (reason !== 'kill') {
+    // A soft burst where the light caught it, so a repel reads even at the edge of the beam.
+    spawnParticles(world, creature.x, creature.y - 6, 9, {
+      color: ['#ffe9b0', '#ffd27a', '#c8b78f'],
+      speed: 46,
+      life: 0.6,
+      size: 2,
+      kind: 'poof',
+    });
+  }
   if (world.combo >= 3) {
     spawnFloat(world, creature.x, creature.y - 60, `COMBO ×${world.combo}`, PALETTE.beamSoft);
   }

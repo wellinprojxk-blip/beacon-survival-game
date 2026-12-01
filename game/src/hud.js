@@ -672,15 +672,18 @@ export function drawHotbar(ctx, world) {
 export function drawEffects(ctx, world) {
   for (const popup of world.popups) {
     const alpha = Math.min(1, popup.life / popup.max * 2.2);
+    // Combo text is the one popup that can be born near the bottom of the world: keep it above the
+    // hotbar (which starts at y 626) so it never writes over the slots.
+    const y = popup.text.startsWith('COMBO') ? Math.min(popup.y, 604) : popup.y;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `700 13px ${PALETTE.ui}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillText(popup.text, popup.x + 1, popup.y + 1);
+    ctx.fillText(popup.text, popup.x + 1, y + 1);
     ctx.fillStyle = popup.color;
-    ctx.fillText(popup.text, popup.x, popup.y);
+    ctx.fillText(popup.text, popup.x, y);
     ctx.restore();
   }
   if (world.combo > 1) {
@@ -702,11 +705,11 @@ export function drawEffects(ctx, world) {
     const fadeOut = Math.min(1, banner.life * 1.4);
     ctx.save();
     ctx.globalAlpha = Math.min(fadeIn, fadeOut);
-    const width = 560;
-    const x = VIEW.width / 2 - width / 2 - 30;
-    panel(ctx, x, 150, width + 60, 90, 0.7);
-    spacedText(ctx, banner.title, VIEW.width / 2, 180, 4, banner.color, 27);
-    label(ctx, banner.sub, VIEW.width / 2, 212, 10, PALETTE.textDim, 'center');
+    const width = 520;
+    const x = VIEW.width / 2 - width / 2 - 24;
+    panel(ctx, x, 152, width + 48, 60, 0.7);
+    spacedText(ctx, banner.title, VIEW.width / 2, 176, 4, banner.color, 24);
+    label(ctx, banner.sub, VIEW.width / 2, 199, 9, PALETTE.textDim, 'center');
     ctx.restore();
   }
   if (world.timeOfDayFlash > 0.01) {
@@ -826,11 +829,13 @@ export function drawTitle(ctx, world) {
   }
   label(ctx, 'Survive five nights. The dawn of day six is the win.', VIEW.width / 2, cardY + 156, 10, PALETTE.textDim, 'center');
 
-  const pulse = 0.6 + Math.sin(world.time.elapsed * 2.4) * 0.25;
+  const pulse = 0.88 + Math.sin(world.time.elapsed * 2.4) * 0.12;
   ctx.save();
   ctx.globalAlpha = pulse;
-  panel(ctx, VIEW.width / 2 - 190, 548, 380, 46, 0.9);
-  label(ctx, 'PRESS ENTER OR CLICK TO LIGHT THE LAMP', VIEW.width / 2, 571, 12, PALETTE.gold, 'center');
+  panel(ctx, VIEW.width / 2 - 198, 546, 396, 48, 0.95);
+  ctx.shadowColor = 'rgba(255, 210, 130, 0.55)';
+  ctx.shadowBlur = 14;
+  label(ctx, 'PRESS ENTER OR CLICK TO LIGHT THE LAMP', VIEW.width / 2, 570, 13, '#fff2cc', 'center');
   ctx.restore();
   label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 620, 11, PALETTE.textDim, 'center');
   label(ctx, 'An original game · hand-drawn shapes and synthesised sound · no external assets', VIEW.width / 2, 664, 9, 'rgba(168,154,125,0.65)', 'center');
@@ -863,10 +868,13 @@ export function drawWin(ctx, world) {
     x += 160;
   }
   label(ctx, `BEST SCORE  ${world.best}`, VIEW.width / 2, 496, 10, PALETTE.textDim, 'center');
-  const pulse = 0.65 + Math.sin(world.time.elapsed * 2.2) * 0.25;
+  const pulse = 0.88 + Math.sin(world.time.elapsed * 2.2) * 0.12;
   ctx.save();
   ctx.globalAlpha = pulse;
-  label(ctx, 'PRESS R TO KEEP THE LIGHT AGAIN', VIEW.width / 2, 570, 13, PALETTE.gold, 'center');
+  panel(ctx, VIEW.width / 2 - 190, 550, 380, 42, 0.9);
+  ctx.shadowColor = 'rgba(255, 210, 130, 0.5)';
+  ctx.shadowBlur = 12;
+  label(ctx, 'PRESS R TO KEEP THE LIGHT AGAIN', VIEW.width / 2, 571, 13, '#fff2cc', 'center');
   ctx.restore();
 }
 
